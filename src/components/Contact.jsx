@@ -1,46 +1,33 @@
 // src/components/Contact.jsx
 import { useState } from "react";
 import {
-  MapPin,
-  Phone,
-  Mail,
-  Clock,
-  Send,
-  MessageCircle,
-  CheckCircle,
-  AlertCircle,
-  Globe,
-  Headphones,
+  MapPin, Phone, Mail, Clock, Send, MessageCircle, CheckCircle,
+  AlertCircle, Globe, Headphones,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import api from "../services/api";
 
 export default function Contact() {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    subject: "",
-    message: "",
+    name: "", email: "", subject: "", message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState("");
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    setFormData({ ...formData, [e.target.name]: e.target.value });
     setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
       setError("Please fill in all required fields");
       return;
     }
-
     if (!formData.email.includes("@")) {
       setError("Please enter a valid email address");
       return;
@@ -50,31 +37,24 @@ export default function Contact() {
     setError("");
 
     const contactData = {
-      id: `MSG-${Date.now()}`,
-      ...formData,
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      subject: formData.subject.trim(),
+      message: formData.message.trim(),
       createdAt: new Date().toISOString(),
       status: "unread",
     };
 
     try {
-      const response = await fetch("http://localhost:5000/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(contactData),
-      });
-
-      if (response.ok) {
-        setIsSubmitted(true);
-        setFormData({ name: "", email: "", subject: "", message: "" });
-        setTimeout(() => setIsSubmitted(false), 5000);
-      } else {
-        throw new Error("Failed to send message");
-      }
-    } catch (error) {
-      console.error("Contact form error:", error);
+      // ✅ POST to Python backend via api.js
+      await api.post("/messages", contactData);
       setIsSubmitted(true);
       setFormData({ name: "", email: "", subject: "", message: "" });
       setTimeout(() => setIsSubmitted(false), 5000);
+    } catch (err) {
+      console.error("Contact form error:", err);
+      // Show a friendly error instead of pretending it worked
+      setError("Could not send your message right now. Please try again later.");
     } finally {
       setIsSubmitting(false);
     }
@@ -98,9 +78,9 @@ export default function Contact() {
     {
       icon: Mail,
       title: "Email Us",
-      details: "support@suuqhub.com",
-      sub: "24/7 Response within 24h",
-      action: "mailto:support@suuqhub.com",
+      details: "support@suqhub.com",
+      sub: "Response within 24h",
+      action: "mailto:support@suqhub.com",
     },
     {
       icon: Clock,
@@ -111,29 +91,30 @@ export default function Contact() {
     },
   ];
 
+  // ✅ Small-business FAQs (replaces marketplace FAQs)
   const faqs = [
     {
-      question: "How do I track my order?",
-      answer: "You can track your order by logging into your account and visiting 'My Orders' section, or using the tracking number sent to your email.",
+      question: "How do I add a new product?",
+      answer: "Log in as admin, open the Admin Panel, and go to Products → Add Product. Fill in the name, price, stock quantity, reorder level, and optional image.",
     },
     {
-      question: "What is your return policy?",
-      answer: "We offer a 7-day return policy for eligible items. Items must be unused and in original packaging.",
+      question: "How does stock tracking work?",
+      answer: "Every sale you record automatically reduces stock. You can also add or reduce stock manually from the Inventory page, and the system logs every stock movement.",
     },
     {
-      question: "How long does delivery take?",
-      answer: "Delivery typically takes 3-5 business days within major cities, and 5-7 business days for rural areas.",
+      question: "What are low-stock alerts?",
+      answer: "Each product has a reorder level. When stock falls to or below that level, the product is flagged as low stock on the dashboard and inventory page.",
     },
     {
-      question: "How do I become a seller?",
-      answer: "Click 'Become a Seller' on our homepage or contact our sales team at sellers@suuqhub.com for more information.",
+      question: "Can my staff have their own accounts?",
+      answer: "Yes. Staff can sign up on the Login page and access the Staff Dashboard to record sales, view their sales history, and check low-stock alerts.",
     },
   ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-white pt-24 pb-12">
       <div className="max-w-7xl mx-auto px-5">
-        {/* Header Section */}
+        {/* Header */}
         <div className="text-center mb-12">
           <div className="inline-flex items-center justify-center p-3 bg-purple-100 rounded-2xl mb-4">
             <Headphones size={32} className="text-purple-600" />
@@ -142,7 +123,7 @@ export default function Contact() {
             Get in Touch
           </h1>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            Have questions about your order, need help with a product, or want to learn more about SuuqHub? 
+            Have questions about SuqHub, need help setting up your business, or want to learn more?
             We'd love to hear from you!
           </p>
         </div>
@@ -170,7 +151,8 @@ export default function Contact() {
                       rel="noopener noreferrer"
                       className="mt-3 text-sm font-semibold text-purple-600 hover:text-purple-700 transition"
                     >
-                      {info.title === "Call Us" ? "Call Now" : info.title === "Email Us" ? "Send Email" : "Get Directions"} →
+                      {info.title === "Call Us" ? "Call Now" :
+                       info.title === "Email Us" ? "Send Email" : "Get Directions"} →
                     </a>
                   )}
                 </div>
@@ -179,9 +161,9 @@ export default function Contact() {
           })}
         </div>
 
-        {/* Two Column Layout */}
+        {/* Two-column layout */}
         <div className="grid lg:grid-cols-2 gap-10">
-          {/* Contact Form */}
+          {/* Form */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="bg-gradient-to-r from-purple-600 to-purple-700 px-6 py-4">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -201,7 +183,7 @@ export default function Contact() {
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mb-2">Message Sent!</h3>
                   <p className="text-slate-500 mb-4">
-                    Thank you for reaching out. Our support team will respond to your message shortly.
+                    Thank you for reaching out. Our support team will respond shortly.
                   </p>
                   <button
                     onClick={() => setIsSubmitted(false)}
@@ -222,7 +204,7 @@ export default function Contact() {
                         name="name"
                         value={formData.name}
                         onChange={handleChange}
-                        placeholder="John Doe"
+                        placeholder="Enter your full name"
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400 transition"
                         required
                       />
@@ -236,7 +218,7 @@ export default function Contact() {
                         name="email"
                         value={formData.email}
                         onChange={handleChange}
-                        placeholder="john@example.com"
+                        placeholder="you@example.com"
                         className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400 transition"
                         required
                       />
@@ -301,7 +283,7 @@ export default function Contact() {
             </div>
           </div>
 
-          {/* Right Side - FAQs & Social */}
+          {/* Right side */}
           <div className="space-y-6">
             {/* FAQs */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -324,7 +306,7 @@ export default function Contact() {
               </div>
             </div>
 
-            {/* Social Media */}
+            {/* Support card */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="bg-gradient-to-r from-purple-600 to-pink-600 px-6 py-4">
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -332,18 +314,18 @@ export default function Contact() {
                   Connect With Us
                 </h2>
                 <p className="text-purple-100 text-sm mt-1">
-                  Follow us on social media for updates and offers
+                  We're here to support your business
                 </p>
               </div>
               <div className="p-6">
-                <div className="mt-6 p-4 bg-purple-50 rounded-xl border border-purple-100">
+                <div className="mt-2 p-4 bg-purple-50 rounded-xl border border-purple-100">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-white rounded-lg shadow-sm">
                       <Headphones size={20} className="text-purple-600" />
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">24/7 Customer Support</p>
-                      <p className="text-xs text-slate-500">Our team is always here to help you</p>
+                      <p className="text-sm font-semibold text-slate-900">Quick Support</p>
+                      <p className="text-xs text-slate-500">Our team responds within 24 hours</p>
                     </div>
                   </div>
                 </div>
@@ -352,7 +334,7 @@ export default function Contact() {
           </div>
         </div>
 
-        {/* Map Section */}
+        {/* Map */}
         <div className="mt-12 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="bg-slate-800 px-6 py-4">
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -369,7 +351,7 @@ export default function Contact() {
               allowFullScreen
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-              title="SuuqHub Location"
+              title="SuqHub Location"
               className="rounded-xl"
             ></iframe>
           </div>
@@ -379,7 +361,7 @@ export default function Contact() {
         <div className="mt-12 bg-gradient-to-r from-purple-600 to-purple-700 rounded-2xl p-8 text-center text-white">
           <h3 className="text-2xl font-bold mb-2">Need Immediate Assistance?</h3>
           <p className="text-purple-100 mb-6">
-            Our customer support team is ready to help you 24/7
+            Our support team is ready to help you
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
@@ -390,19 +372,19 @@ export default function Contact() {
               Call Support
             </a>
             <a
-              href="mailto:support@suuqhub.com"
+              href="mailto:support@suqhub.com"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-purple-500 px-6 py-3 text-white font-bold hover:bg-purple-800 transition"
             >
               <Mail size={18} />
               Email Support
             </a>
-            <Link
-              to="/dashboard/support"
+            <button
+              onClick={() => navigate("/login")}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-purple-800 px-6 py-3 text-white font-bold hover:bg-purple-900 transition"
             >
               <MessageCircle size={18} />
-              Submit a Ticket
-            </Link>
+              Staff Login
+            </button>
           </div>
         </div>
       </div>

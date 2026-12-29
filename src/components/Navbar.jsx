@@ -2,51 +2,44 @@
 import { useState, useEffect, useRef } from "react";
 import {
   Search,
-  Heart,
   ShoppingCart,
   User,
   Menu,
   X,
-  MapPin,
-  Tag,
-  Star,
-  TrendingUp,
-  Shield,
-  CreditCard,
-  Wrench,
   Mail,
   ChevronDown,
   LogOut,
-  Settings,
-  Package,
   LayoutDashboard,
+  CreditCard,
+  Receipt,
+  History,
+  AlertTriangle,
+  Settings,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 
 export default function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [isLoginDropdownOpen, setIsLoginDropdownOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [cartCount, setCartCount] = useState(0);
-  const dropdownRef = useRef(null);
   const userMenuRef = useRef(null);
 
-  // Load current user and cart count
+  // Load current user + cart count
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("user") || "null");
     setCurrentUser(user);
     updateCartCount();
   }, []);
 
-  // Update cart count whenever localStorage changes
   const updateCartCount = () => {
     const savedCart = localStorage.getItem("cart");
     if (savedCart) {
       const cart = JSON.parse(savedCart);
-      const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+      const totalItems = cart.reduce((sum, item) => sum + (item.quantity || 0), 0);
       setCartCount(totalItems);
     } else {
       setCartCount(0);
@@ -55,15 +48,9 @@ export default function Navbar() {
 
   // Listen for cart changes
   useEffect(() => {
-    const handleStorageChange = () => {
-      updateCartCount();
-    };
-    
+    const handleStorageChange = () => updateCartCount();
     window.addEventListener("storage", handleStorageChange);
-    
-    // Custom event for cart updates
     window.addEventListener("cartUpdated", handleStorageChange);
-    
     return () => {
       window.removeEventListener("storage", handleStorageChange);
       window.removeEventListener("cartUpdated", handleStorageChange);
@@ -71,29 +58,18 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 10);
-    };
-
+    const handleScroll = () => setScrolled(window.scrollY > 10);
     const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setIsMobileMenuOpen(false);
-      }
+      if (window.innerWidth >= 1024) setIsMobileMenuOpen(false);
     };
-
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setIsLoginDropdownOpen(false);
-      }
       if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
         setIsUserMenuOpen(false);
       }
     };
-
     window.addEventListener("scroll", handleScroll);
     window.addEventListener("resize", handleResize);
     document.addEventListener("mousedown", handleClickOutside);
-
     return () => {
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleResize);
@@ -105,27 +81,17 @@ export default function Navbar() {
     { name: "Home", href: "/" },
     { name: "Categories", href: "/categories" },
     { name: "About", href: "/about" },
-    { name: "Services", href: "/services", icon: Wrench },
-    { name: "New Arrivals", href: "/new-arrivals", icon: Star },
     { name: "Contact", href: "/contact", icon: Mail },
   ];
 
-  const handleMobileLinkClick = () => {
-    setIsMobileMenuOpen(false);
-  };
-
-  const toggleLoginDropdown = () => {
-    setIsLoginDropdownOpen(!isLoginDropdownOpen);
-  };
-
-  const toggleUserMenu = () => {
-    setIsUserMenuOpen(!isUserMenuOpen);
-  };
+  const handleMobileLinkClick = () => setIsMobileMenuOpen(false);
+  const toggleUserMenu = () => setIsUserMenuOpen(!isUserMenuOpen);
 
   const handleLogout = () => {
     localStorage.removeItem("user");
     localStorage.removeItem("isAuthenticated");
     localStorage.removeItem("loginTime");
+    localStorage.removeItem("token");
     setCurrentUser(null);
     setIsUserMenuOpen(false);
     navigate("/");
@@ -150,7 +116,6 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Fixed Navbar */}
       <header
         className={`fixed top-0 left-0 right-0 z-50 w-full border-b transition-all duration-300 ${
           scrolled
@@ -167,16 +132,16 @@ export default function Navbar() {
               </div>
               <div className="leading-tight">
                 <h1 className="text-2xl font-extrabold tracking-tight">
-                  <span className="text-purple-600">Suuq</span>
+                  <span className="text-purple-600">Suq</span>
                   <span className="text-gray-950">Hub</span>
                 </h1>
                 <p className="text-xs font-medium text-gray-500">
-                  Shop Local. Empower Business.
+                  Inventory & Sales System
                 </p>
               </div>
             </Link>
 
-            {/* SEARCH - Extended width */}
+            {/* SEARCH */}
             <div className="hidden flex-1 items-center rounded-xl border border-gray-300 bg-white lg:flex">
               <Link
                 to="/categories"
@@ -187,11 +152,11 @@ export default function Navbar() {
               <input
                 id="search-input"
                 type="text"
-                placeholder="Search for products, brands and more..."
+                placeholder="Search for products..."
                 className="h-11 w-full bg-transparent px-4 text-sm text-gray-700 outline-none placeholder:text-gray-400"
                 onKeyPress={handleSearch}
               />
-              <button 
+              <button
                 onClick={handleSearchClick}
                 className="mr-1 flex h-9 w-9 items-center justify-center rounded-lg bg-purple-600 text-white transition hover:bg-purple-700"
               >
@@ -201,13 +166,6 @@ export default function Navbar() {
 
             {/* DESKTOP RIGHT */}
             <div className="hidden items-center gap-5 xl:flex">
-              <Link
-                to="/wishlist"
-                className="flex items-center gap-2 text-sm font-semibold text-gray-600 transition hover:text-purple-600"
-              >
-                <Heart size={18} />
-                Wishlist
-              </Link>
               <Link
                 to="/cart"
                 className="relative flex items-center gap-2 text-sm font-semibold text-gray-600 transition hover:text-purple-600"
@@ -220,15 +178,7 @@ export default function Navbar() {
                   </span>
                 )}
               </Link>
-              <Link
-                to="/checkout"
-                className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-bold text-white shadow-md transition hover:bg-purple-700"
-              >
-                <CreditCard size={18} />
-                Checkout
-              </Link>
-              
-              {/* User Section - Shows different based on login status */}
+
               {currentUser ? (
                 <div className="relative" ref={userMenuRef}>
                   <button
@@ -237,12 +187,14 @@ export default function Navbar() {
                   >
                     <User size={17} />
                     <span className="max-w-[100px] truncate">
-                      {currentUser.firstName || currentUser.email?.split('@')[0] || "Account"}
+                      {currentUser.firstName || currentUser.email?.split("@")[0] || "Account"}
                     </span>
-                    <ChevronDown size={14} className={`transition-transform duration-200 ${isUserMenuOpen ? "rotate-180" : ""}`} />
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform duration-200 ${isUserMenuOpen ? "rotate-180" : ""}`}
+                    />
                   </button>
-                  
-                  {/* User Menu Dropdown */}
+
                   {isUserMenuOpen && (
                     <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-2 z-50 animate-fadeIn">
                       <Link
@@ -251,31 +203,39 @@ export default function Navbar() {
                         className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
                       >
                         <LayoutDashboard size={16} />
-                        Dashboard
+                        Staff Dashboard
                       </Link>
                       <Link
-                        to="/dashboard/orders"
+                        to="/dashboard/record-sale"
                         onClick={() => setIsUserMenuOpen(false)}
                         className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
                       >
-                        <Package size={16} />
-                        My Orders
+                        <Receipt size={16} />
+                        Record Sale
                       </Link>
                       <Link
-                        to="/wishlist"
+                        to="/dashboard/my-sales"
                         onClick={() => setIsUserMenuOpen(false)}
                         className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
                       >
-                        <Heart size={16} />
-                        Wishlist
+                        <History size={16} />
+                        My Sales
                       </Link>
                       <Link
-                        to="/dashboard/settings"
+                        to="/dashboard/low-stock"
+                        onClick={() => setIsUserMenuOpen(false)}
+                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
+                      >
+                        <AlertTriangle size={16} />
+                        Low Stock
+                      </Link>
+                      <Link
+                        to="/dashboard/profile"
                         onClick={() => setIsUserMenuOpen(false)}
                         className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
                       >
                         <Settings size={16} />
-                        Settings
+                        Profile
                       </Link>
                       <div className="border-t border-slate-100 my-1"></div>
                       <button
@@ -289,40 +249,14 @@ export default function Navbar() {
                   )}
                 </div>
               ) : (
-                /* Login Dropdown for guests */
-                <div className="relative" ref={dropdownRef}>
-                  <button
-                    onClick={toggleLoginDropdown}
-                    className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 transition-all hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600 hover:shadow-md"
-                  >
-                    <User size={17} />
-                    Login
-                    <ChevronDown size={14} className={`transition-transform duration-200 ${isLoginDropdownOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  
-                  {/* Dropdown Menu */}
-                  {isLoginDropdownOpen && (
-                    <div className="absolute right-0 mt-2 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-2 z-50 animate-fadeIn">
-                      <Link
-                        to="/login"
-                        onClick={() => setIsLoginDropdownOpen(false)}
-                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
-                      >
-                        <User size={16} />
-                        User Login
-                      </Link>
-                      <div className="border-t border-slate-100 my-1"></div>
-                      <Link
-                        to="/admin/login"
-                        onClick={() => setIsLoginDropdownOpen(false)}
-                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-700 hover:bg-purple-50 hover:text-purple-600 transition"
-                      >
-                        <Shield size={16} />
-                        Admin Login
-                      </Link>
-                    </div>
-                  )}
-                </div>
+                /* ✅ Simple Login button — admin login is NOT shown publicly */
+                <Link
+                  to="/login"
+                  className="flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 transition-all hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600 hover:shadow-md"
+                >
+                  <User size={17} />
+                  Login
+                </Link>
               )}
             </div>
 
@@ -335,11 +269,11 @@ export default function Navbar() {
             </button>
           </div>
 
-          {/* BOTTOM DESKTOP NAV - No purple line removed */}
+          {/* BOTTOM DESKTOP NAV */}
           <div className="hidden h-14 items-center gap-8 border-t border-gray-100 lg:flex">
             {navLinks.map((item) => {
               const Icon = item.icon;
-              const isActive = window.location.pathname === item.href;
+              const isActive = location.pathname === item.href;
               return (
                 <Link
                   key={item.name}
@@ -371,7 +305,7 @@ export default function Navbar() {
                   className="flex-1 bg-transparent px-4 py-3 text-sm outline-none"
                   onKeyPress={handleSearch}
                 />
-                <button 
+                <button
                   onClick={handleSearchClick}
                   className="rounded-r-xl bg-purple-600 px-4 py-3 text-white"
                 >
@@ -396,14 +330,6 @@ export default function Navbar() {
 
               <div className="mt-3 grid gap-3 border-t border-slate-200 pt-3">
                 <Link
-                  to="/wishlist"
-                  onClick={handleMobileLinkClick}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600"
-                >
-                  <Heart size={16} />
-                  Wishlist
-                </Link>
-                <Link
                   to="/cart"
                   onClick={handleMobileLinkClick}
                   className="relative flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600"
@@ -416,16 +342,7 @@ export default function Navbar() {
                     </span>
                   )}
                 </Link>
-                <Link
-                  to="/checkout"
-                  onClick={handleMobileLinkClick}
-                  className="flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-purple-700"
-                >
-                  <CreditCard size={16} />
-                  Checkout
-                </Link>
-                
-                {/* Mobile Login/User Options */}
+
                 {currentUser ? (
                   <>
                     <Link
@@ -434,7 +351,7 @@ export default function Navbar() {
                       className="flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-purple-700"
                     >
                       <LayoutDashboard size={16} />
-                      Dashboard
+                      Staff Dashboard
                     </Link>
                     <button
                       onClick={() => {
@@ -448,24 +365,14 @@ export default function Navbar() {
                     </button>
                   </>
                 ) : (
-                  <>
-                    <Link
-                      to="/login"
-                      onClick={handleMobileLinkClick}
-                      className="flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-purple-700"
-                    >
-                      <User size={16} />
-                      User Login
-                    </Link>
-                    <Link
-                      to="/admin/login"
-                      onClick={handleMobileLinkClick}
-                      className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-purple-200 hover:bg-purple-50 hover:text-purple-600"
-                    >
-                      <Shield size={16} />
-                      Admin Login
-                    </Link>
-                  </>
+                  <Link
+                    to="/login"
+                    onClick={handleMobileLinkClick}
+                    className="flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-purple-700"
+                  >
+                    <User size={16} />
+                    Login
+                  </Link>
                 )}
               </div>
             </div>
@@ -473,21 +380,12 @@ export default function Navbar() {
         </div>
       </header>
 
-      {/* Add animation styles */}
       <style>{`
         @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(-10px); }
+          to { opacity: 1; transform: translateY(0); }
         }
-        .animate-fadeIn {
-          animation: fadeIn 0.2s ease-out;
-        }
+        .animate-fadeIn { animation: fadeIn 0.2s ease-out; }
       `}</style>
     </>
   );

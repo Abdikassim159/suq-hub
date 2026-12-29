@@ -9,7 +9,6 @@ import {
   Package,
   CheckCircle2,
   AlertCircle,
-  ImagePlus,
   Save,
   RefreshCw,
   Filter,
@@ -18,15 +17,10 @@ import {
   EyeOff,
   ChevronDown,
   ChevronUp,
-  TrendingUp,
-  DollarSign,
-  ShoppingBag,
-  Truck,
   Star,
+  DollarSign,
 } from "lucide-react";
-
-const PRODUCTS_API = "http://localhost:5000/products";
-const CATEGORIES_API = "http://localhost:5000/categories";
+import { productApi, categoryApi } from "../../services/api";
 
 export default function ManageProducts() {
   const [products, setProducts] = useState([]);
@@ -52,22 +46,21 @@ export default function ManageProducts() {
     image: "",
     description: "",
     stock: 1,
+    reorder_level: 10, // Added for inventory management
     status: "active",
     featured: false,
     sku: "",
-    weight: "",
-    dimensions: "",
   });
 
   const fetchData = async () => {
     try {
       setLoading(true);
       const [productsRes, categoriesRes] = await Promise.all([
-        fetch(PRODUCTS_API),
-        fetch(CATEGORIES_API),
+        productApi.getAll(),
+        categoryApi.getAll(),
       ]);
-      setProducts(await productsRes.json());
-      setCategories(await categoriesRes.json());
+      setProducts(productsRes.data);
+      setCategories(categoriesRes.data);
     } catch (error) {
       console.error("Failed to load products:", error);
     } finally {
@@ -89,11 +82,10 @@ export default function ManageProducts() {
       image: "",
       description: "",
       stock: 1,
+      reorder_level: 10,
       status: "active",
       featured: false,
       sku: "",
-      weight: "",
-      dimensions: "",
     });
     setEditingProduct(null);
     setFormOpen(false);
@@ -101,23 +93,26 @@ export default function ManageProducts() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const method = editingProduct ? "PATCH" : "POST";
-    const url = editingProduct ? `${PRODUCTS_API}/${editingProduct.id}` : PRODUCTS_API;
+    const payload = {
+      ...productForm,
+      price: Number(productForm.price),
+      oldPrice: productForm.oldPrice ? Number(productForm.oldPrice) : null,
+      stock: Number(productForm.stock),
+      reorder_level: Number(productForm.reorder_level),
+    };
 
-    await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...productForm,
-        price: Number(productForm.price),
-        oldPrice: productForm.oldPrice ? Number(productForm.oldPrice) : null,
-        stock: Number(productForm.stock),
-        createdAt: editingProduct ? editingProduct.createdAt : new Date().toISOString(),
-      }),
-    });
-
-    await fetchData();
-    resetForm();
+    try {
+      if (editingProduct) {
+        await productApi.update(editingProduct.id, payload);
+      } else {
+        await productApi.create(payload);
+      }
+      await fetchData();
+      resetForm();
+    } catch (error) {
+      console.error("Failed to save product:", error);
+      alert("Error saving product. Check backend connection.");
+    }
   };
 
   const handleEdit = (product) => {
@@ -130,26 +125,25 @@ export default function ManageProducts() {
       oldPrice: product.oldPrice || "",
       image: product.image || "",
       description: product.description || "",
-      stock: product.stock || 1,
+      stock: product.stock || 0,
+      reorder_level: product.reorder_level || 10,
       status: product.status || "active",
       featured: product.featured || false,
       sku: product.sku || "",
-      weight: product.weight || "",
-      dimensions: product.dimensions || "",
     });
     setFormOpen(true);
   };
 
   const handleDelete = async (id) => {
     if (!confirm("Delete this product? This action cannot be undone.")) return;
-    await fetch(`${PRODUCTS_API}/${id}`, { method: "DELETE" });
+    await productApi.delete(id);
     await fetchData();
   };
 
   const handleBulkDelete = async () => {
     if (!confirm(`Delete ${selectedProducts.length} products?`)) return;
     for (const id of selectedProducts) {
-      await fetch(`${PRODUCTS_API}/${id}`, { method: "DELETE" });
+      await productApi.delete(id);
     }
     await fetchData();
     setSelectedProducts([]);
@@ -157,11 +151,7 @@ export default function ManageProducts() {
 
   const handleBulkStatus = async (status) => {
     for (const id of selectedProducts) {
-      await fetch(`${PRODUCTS_API}/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+      await productApi.patch(id, { status });
     }
     await fetchData();
     setSelectedProducts([]);
@@ -169,11 +159,7 @@ export default function ManageProducts() {
 
   const toggleStatus = async (product) => {
     const newStatus = product.status === "active" ? "inactive" : "active";
-    await fetch(`${PRODUCTS_API}/${product.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: newStatus }),
-    });
+    await productApi.patch(product.id, { status: newStatus });
     await fetchData();
   };
 
@@ -208,9 +194,9 @@ export default function ManageProducts() {
     filtered.sort((a, b) => {
       let aVal = a[sortBy];
       let bVal = b[sortBy];
-      if (sortBy === "price") {
-        aVal = Number(aVal);
-        bVal = Number(bVal);
+      if (sortBy === "price" || sortBy === "stock") {
+        aVal = Number(aVal) || 0;
+        bVal = Number(bVal) || 0;
       }
       if (sortOrder === "asc") return aVal > bVal ? 1 : -1;
       return aVal < bVal ? 1 : -1;
@@ -223,9 +209,9 @@ export default function ManageProducts() {
     total: products.length,
     active: products.filter(p => p.status === "active").length,
     inactive: products.filter(p => p.status === "inactive").length,
-    lowStock: products.filter(p => p.stock < 10).length,
+    lowStock: products.filter(p => (p.stock || 0) <= (p.reorder_level || 10)).length,
     featured: products.filter(p => p.featured).length,
-    totalValue: products.reduce((sum, p) => sum + (p.price * p.stock), 0),
+    totalValue: products.reduce((sum, p) => sum + ((p.price || 0) * (p.stock || 0)), 0),
   };
 
   const uniqueCategories = [...new Set(products.map(p => p.category).filter(Boolean))];
@@ -242,7 +228,7 @@ export default function ManageProducts() {
                 <span className="text-sm font-semibold uppercase tracking-wide">Product Management</span>
               </div>
               <h1 className="text-3xl font-black">Manage Products</h1>
-              <p className="mt-1 text-purple-100">Add, edit, and manage all products in your marketplace</p>
+              <p className="mt-1 text-purple-100">Add, edit, and manage all products in your inventory</p>
             </div>
             <div className="flex gap-3">
               <button
@@ -397,6 +383,7 @@ export default function ManageProducts() {
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Category</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Price</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Stock</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Reorder</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Status</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-slate-600">Actions</th>
                 </tr>
@@ -404,7 +391,7 @@ export default function ManageProducts() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan="7" className="py-20 text-center">
+                    <td colSpan="8" className="py-20 text-center">
                       <div className="flex justify-center">
                         <div className="h-8 w-8 animate-spin rounded-full border-4 border-purple-600 border-t-transparent"></div>
                       </div>
@@ -412,7 +399,7 @@ export default function ManageProducts() {
                   </tr>
                 ) : filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="py-20 text-center">
+                    <td colSpan="8" className="py-20 text-center">
                       <Package size={48} className="mx-auto text-slate-300" />
                       <p className="mt-3 text-slate-500">No products found</p>
                       <button
@@ -453,9 +440,12 @@ export default function ManageProducts() {
                         {product.oldPrice && <p className="text-xs text-slate-400 line-through">KSh {product.oldPrice}</p>}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`text-sm font-medium ${product.stock < 10 ? "text-red-600" : "text-slate-600"}`}>
+                        <span className={`text-sm font-medium ${(product.stock || 0) <= (product.reorder_level || 10) ? "text-red-600" : "text-slate-600"}`}>
                           {product.stock} units
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-slate-500">
+                        {product.reorder_level || 10}
                       </td>
                       <td className="px-4 py-3">
                         <button
@@ -603,6 +593,19 @@ function ProductForm({ data, setData, editing, onSubmit, onCancel, categories })
                 required
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
               />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-slate-700">Reorder Level *</label>
+              <input
+                type="number"
+                value={data.reorder_level}
+                onChange={(e) => setData({ ...data, reorder_level: e.target.value })}
+                placeholder="10"
+                required
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
+              />
+              <p className="mt-1 text-xs text-slate-400">Alert when stock falls to or below this level</p>
             </div>
 
             <div>

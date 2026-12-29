@@ -1,18 +1,11 @@
-// src/users/pages/Cart.jsx
+// src/components/Cart.jsx
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ShoppingCart,
-  Trash2,
-  Plus,
-  Minus,
-  ArrowLeft,
-  CreditCard,
-  Truck,
-  ShieldCheck,
-  RefreshCw,
-  AlertCircle,
+  ShoppingCart, Trash2, Plus, Minus, ArrowLeft, CreditCard, Truck,
+  ShieldCheck, RefreshCw, AlertCircle,
 } from "lucide-react";
+import { cartApi, productApi } from "../services/api";
 
 export default function CartPage() {
   const navigate = useNavigate();
@@ -24,101 +17,79 @@ export default function CartPage() {
   const [syncing, setSyncing] = useState(false);
   const [stockErrors, setStockErrors] = useState({});
 
-  // Fixed delivery fee - KSh 150 for all orders
   const DELIVERY_FEE = 150;
 
-  // Load current user
+  // Load user
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("user") || "null");
     setCurrentUser(user);
   }, []);
 
-  // Load cart when user changes
   useEffect(() => {
     loadCart();
     fetchRecommendedProducts();
+    // eslint-disable-next-line
   }, [currentUser]);
 
   const loadCart = async () => {
     setLoading(true);
     setError(null);
     setStockErrors({});
-    
+
     try {
-      // If user is logged in, load from database
       if (currentUser && currentUser.id) {
-        console.log("Loading cart for user:", currentUser.id);
-        
-        const response = await fetch(`http://localhost:5000/cart_items?userId=${currentUser.id}`);
-        const cartItems = await response.json();
-        
-        console.log("Cart items from DB:", cartItems);
-        
+        const res = await cartApi.getCart(currentUser.id);
+        const cartItems = res.data;
+
         if (cartItems.length > 0) {
-          const enrichedCart = [];
+          const enriched = [];
           const errorsMap = {};
-          
+
           for (const cartItem of cartItems) {
             try {
-              const productRes = await fetch(`http://localhost:5000/products/${cartItem.productId}`);
-              if (productRes.ok) {
-                const product = await productRes.json();
-                const currentStock = product.stock || 0;
-                
-                if (cartItem.quantity > currentStock) {
-                  errorsMap[cartItem.productId] = `Only ${currentStock} available in stock`;
-                }
-                
-                enrichedCart.push({
-                  id: cartItem.productId,
-                  cartItemId: cartItem.id,
-                  name: product.name,
-                  price: product.price,
-                  image: product.image,
-                  category: product.category,
-                  quantity: Math.min(cartItem.quantity, currentStock),
-                  stock: currentStock,
-                });
+              const productRes = await productApi.getById(cartItem.productId);
+              const product = productRes.data;
+              const currentStock = product.stock || 0;
+
+              if (cartItem.quantity > currentStock) {
+                errorsMap[cartItem.productId] = `Only ${currentStock} available in stock`;
               }
+
+              enriched.push({
+                id: cartItem.productId,
+                cartItemId: cartItem.id,
+                name: product.name,
+                price: product.price,
+                image: product.image,
+                category: product.category,
+                quantity: Math.min(cartItem.quantity, currentStock),
+                stock: currentStock,
+              });
             } catch (err) {
               console.error("Error fetching product:", err);
             }
           }
-          
           setStockErrors(errorsMap);
-          setCart(enrichedCart);
+          setCart(enriched);
         } else {
-          // Check localStorage for guest cart to migrate
+          // Guest cart exists? Migrate
           const savedCart = localStorage.getItem("cart");
           if (savedCart) {
-            const parsedCart = JSON.parse(savedCart);
-            if (parsedCart.length > 0) {
-              await migrateGuestCartToDatabase(parsedCart);
-            } else {
-              setCart([]);
-            }
-          } else {
-            setCart([]);
-          }
+            const parsed = JSON.parse(savedCart);
+            if (parsed.length > 0) {
+              await migrateGuestCartToDatabase(parsed);
+            } else setCart([]);
+          } else setCart([]);
         }
       } else {
-        // Guest user - load from localStorage only
         const savedCart = localStorage.getItem("cart");
-        if (savedCart) {
-          const parsedCart = JSON.parse(savedCart);
-          setCart(parsedCart);
-        } else {
-          setCart([]);
-        }
+        setCart(savedCart ? JSON.parse(savedCart) : []);
       }
-    } catch (error) {
-      console.error("Failed to load cart:", error);
+    } catch (err) {
+      console.error("Failed to load cart:", err);
       setError("Failed to load cart. Please refresh.");
-      // Fallback to localStorage
       const savedCart = localStorage.getItem("cart");
-      if (savedCart) {
-        setCart(JSON.parse(savedCart));
-      }
+      if (savedCart) setCart(JSON.parse(savedCart));
     } finally {
       setLoading(false);
     }
@@ -126,107 +97,58 @@ export default function CartPage() {
 
   const migrateGuestCartToDatabase = async (guestCart) => {
     if (!currentUser || !currentUser.id) return;
-    
-    console.log("Migrating guest cart to database:", guestCart);
-    
     for (const item of guestCart) {
       try {
-        // Check if item already exists
-        const checkRes = await fetch(`http://localhost:5000/cart_items?userId=${currentUser.id}&productId=${item.id}`);
-        const existing = await checkRes.json();
-        
-        if (existing.length > 0) {
-          // Update existing item
-          await fetch(`http://localhost:5000/cart_items/${existing[0].id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              quantity: existing[0].quantity + item.quantity,
-              updatedAt: new Date().toISOString(),
-            }),
-          });
-        } else {
-          // Create new cart item
-          await fetch("http://localhost:5000/cart_items", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: Date.now() + Math.random(),
-              userId: currentUser.id,
-              productId: item.id,
-              quantity: item.quantity,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            }),
-          });
-        }
-        console.log(`Migrated ${item.name} to database`);
+        await cartApi.addItem({
+          id: Date.now() + Math.random(),
+          userId: currentUser.id,
+          productId: item.id,
+          quantity: item.quantity,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
       } catch (err) {
         console.error("Failed to migrate item:", err);
       }
     }
-    
-    // Clear guest cart after migration
     localStorage.removeItem("cart");
-    // Reload cart from database
     await loadCart();
   };
 
   const syncCartToDatabase = async (updatedCart) => {
     if (!currentUser || !currentUser.id) return;
-
     setSyncing(true);
-    
     try {
-      // Get current cart items from database
-      const response = await fetch(`http://localhost:5000/cart_items?userId=${currentUser.id}`);
-      const existingItems = await response.json();
-      
-      // Delete items not in updated cart
-      for (const existingItem of existingItems) {
-        const stillExists = updatedCart.find(item => item.id == existingItem.productId);
-        if (!stillExists) {
-          await fetch(`http://localhost:5000/cart_items/${existingItem.id}`, {
-            method: "DELETE",
-          });
-          console.log(`Deleted cart item ${existingItem.id}`);
-        }
+      const res = await cartApi.getCart(currentUser.id);
+      const existingItems = res.data;
+
+      // Delete removed items
+      for (const existing of existingItems) {
+        const stillExists = updatedCart.find((i) => i.id == existing.productId);
+        if (!stillExists) await cartApi.removeItem(existing.id);
       }
-      
-      // Update or create items
+
+      // Update or add items
       for (const cartItem of updatedCart) {
-        const existingItem = existingItems.find(item => item.productId == cartItem.id);
-        
-        if (existingItem) {
-          // Update existing item
-          await fetch(`http://localhost:5000/cart_items/${existingItem.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              quantity: cartItem.quantity,
-              updatedAt: new Date().toISOString(),
-            }),
+        const existing = existingItems.find((i) => i.productId == cartItem.id);
+        if (existing) {
+          await cartApi.updateItem(existing.id, {
+            quantity: cartItem.quantity,
+            updatedAt: new Date().toISOString(),
           });
-          console.log(`Updated cart item ${cartItem.id} to quantity ${cartItem.quantity}`);
         } else {
-          // Create new item
-          await fetch("http://localhost:5000/cart_items", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: Date.now() + Math.random(),
-              userId: currentUser.id,
-              productId: cartItem.id,
-              quantity: cartItem.quantity,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            }),
+          await cartApi.addItem({
+            id: Date.now() + Math.random(),
+            userId: currentUser.id,
+            productId: cartItem.id,
+            quantity: cartItem.quantity,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
           });
-          console.log(`Created new cart item for ${cartItem.name}`);
         }
       }
-    } catch (error) {
-      console.error("Failed to sync cart to database:", error);
+    } catch (err) {
+      console.error("Failed to sync cart to database:", err);
       setError("Failed to sync with server. Changes saved locally.");
       setTimeout(() => setError(null), 3000);
     } finally {
@@ -236,72 +158,49 @@ export default function CartPage() {
 
   const saveCart = async (updatedCart) => {
     setCart(updatedCart);
-    
-    // Always save to localStorage as backup
     localStorage.setItem("cart", JSON.stringify(updatedCart));
-    
-    // If user is logged in, sync to database
-    if (currentUser && currentUser.id) {
-      await syncCartToDatabase(updatedCart);
-    }
+    if (currentUser && currentUser.id) await syncCartToDatabase(updatedCart);
   };
 
   const fetchRecommendedProducts = async () => {
     try {
-      const response = await fetch("http://localhost:5000/products");
-      const data = await response.json();
-      const activeProducts = data.filter((p) => p.status === "active").slice(0, 4);
-      setRecommendedProducts(activeProducts);
-    } catch (error) {
-      console.error("Failed to fetch recommended products:", error);
+      const res = await productApi.getAll({ status: "active" });
+      setRecommendedProducts(res.data.slice(0, 4));
+    } catch (err) {
+      console.error("Failed to fetch recommended products:", err);
       setRecommendedProducts([]);
     }
   };
 
   const updateQuantity = async (productId, newQuantity) => {
-    if (newQuantity < 1) {
-      removeItem(productId);
-      return;
-    }
-    
+    if (newQuantity < 1) return removeItem(productId);
     setSyncing(true);
-    
     try {
-      // Fetch the latest product stock from database
-      const productRes = await fetch(`http://localhost:5000/products/${productId}`);
-      if (!productRes.ok) {
-        throw new Error("Failed to fetch product stock");
-      }
-      const product = await productRes.json();
+      const productRes = await productApi.getById(productId);
+      const product = productRes.data;
       const currentStock = product.stock || 0;
-      
-      // Check if new quantity exceeds stock
+
       if (newQuantity > currentStock) {
-        setStockErrors(prev => ({
+        setStockErrors((prev) => ({
           ...prev,
-          [productId]: `Only ${currentStock} available in stock. Cannot add more than ${currentStock}.`
+          [productId]: `Only ${currentStock} available in stock. Cannot add more than ${currentStock}.`,
         }));
         setSyncing(false);
         return;
       }
-      
-      // Clear error for this product
-      setStockErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[productId];
-        return newErrors;
+
+      setStockErrors((prev) => {
+        const n = { ...prev };
+        delete n[productId];
+        return n;
       });
-      
-      // Update cart with new quantity and current stock
+
       const updatedCart = cart.map((item) =>
-        item.id === productId 
-          ? { ...item, quantity: newQuantity, stock: currentStock } 
-          : item
+        item.id === productId ? { ...item, quantity: newQuantity, stock: currentStock } : item
       );
-      
       await saveCart(updatedCart);
-    } catch (error) {
-      console.error("Failed to update quantity:", error);
+    } catch (err) {
+      console.error("Failed to update quantity:", err);
       setError("Failed to update quantity. Please try again.");
       setTimeout(() => setError(null), 3000);
     } finally {
@@ -310,13 +209,12 @@ export default function CartPage() {
   };
 
   const removeItem = async (productId) => {
-    const updatedCart = cart.filter((item) => item.id !== productId);
-    await saveCart(updatedCart);
-    // Remove stock error for this product
-    setStockErrors(prev => {
-      const newErrors = { ...prev };
-      delete newErrors[productId];
-      return newErrors;
+    const updated = cart.filter((i) => i.id !== productId);
+    await saveCart(updated);
+    setStockErrors((prev) => {
+      const n = { ...prev };
+      delete n[productId];
+      return n;
     });
   };
 
@@ -327,43 +225,29 @@ export default function CartPage() {
     }
   };
 
-  const getSubtotal = () => {
-    return cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  };
-
-  const getDeliveryFee = () => {
-    if (getSubtotal() === 0) return 0;
-    return DELIVERY_FEE;
-  };
-
-  const getTotal = () => {
-    return getSubtotal() + getDeliveryFee();
-  };
+  const getSubtotal = () => cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const getDeliveryFee = () => (getSubtotal() === 0 ? 0 : DELIVERY_FEE);
+  const getTotal = () => getSubtotal() + getDeliveryFee();
 
   const handleCheckout = () => {
     if (cart.length === 0) return;
-    
-    const hasStockIssues = Object.keys(stockErrors).length > 0;
-    if (hasStockIssues) {
+    if (Object.keys(stockErrors).length > 0) {
       alert("Please fix stock issues before proceeding to checkout.");
       return;
     }
-    
-    // Save cart to sessionStorage for checkout
     sessionStorage.setItem("checkoutCart", JSON.stringify(cart));
-    
-    // If not logged in, store where to redirect after login
     if (!currentUser) {
       sessionStorage.setItem("redirectAfterLogin", "/checkout");
       alert("Please login to proceed with checkout");
       navigate("/login");
       return;
     }
-    
-    navigate("/checkout", { state: { cart, total: getTotal(), deliveryFee: DELIVERY_FEE } });
+    navigate("/checkout", {
+      state: { cart, total: getTotal(), deliveryFee: DELIVERY_FEE },
+    });
   };
 
-  const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cartItemCount = cart.reduce((s, i) => s + i.quantity, 0);
 
   if (loading) {
     return (
@@ -384,13 +268,15 @@ export default function CartPage() {
             <ShoppingCart size={48} className="text-slate-400" />
           </div>
           <h2 className="text-2xl font-black text-slate-900 mb-2">Your cart is empty</h2>
-          <p className="text-slate-500 mb-6">Looks like you haven't added any items to your cart yet.</p>
+          <p className="text-slate-500 mb-6">
+            Looks like you haven't added any items to your cart yet.
+          </p>
           <Link
             to="/categories"
             className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-6 py-3 text-white font-bold hover:bg-purple-700 transition"
           >
             <ArrowLeft size={18} />
-            Start Shopping
+            Browse Products
           </Link>
         </div>
       </div>
@@ -406,7 +292,6 @@ export default function CartPage() {
             Validating stock...
           </div>
         )}
-        
         {error && (
           <div className="mb-4 p-3 bg-yellow-50 rounded-xl border border-yellow-200 flex items-center gap-2 text-sm text-yellow-700">
             <AlertCircle size={16} />
@@ -432,6 +317,7 @@ export default function CartPage() {
         </div>
 
         <div className="grid lg:grid-cols-3 gap-8">
+          {/* Items list */}
           <div className="lg:col-span-2 space-y-4">
             <div className="hidden md:grid md:grid-cols-12 gap-4 px-4 py-3 bg-slate-100 rounded-xl text-sm font-semibold text-slate-600">
               <div className="col-span-6">Product</div>
@@ -442,8 +328,6 @@ export default function CartPage() {
 
             {cart.map((item) => {
               const currentStock = item.stock || 0;
-              const isMaxStock = item.quantity >= currentStock && currentStock > 0;
-              
               return (
                 <div key={item.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
                   <div className="flex gap-4 md:gap-6">
@@ -468,7 +352,9 @@ export default function CartPage() {
                             <p className="text-xs text-orange-500 mt-1">Only {currentStock} left in stock!</p>
                           )}
                           <div className="mt-2 md:hidden">
-                            <p className="text-lg font-bold text-purple-600">KSh {item.price.toLocaleString()}</p>
+                            <p className="text-lg font-bold text-purple-600">
+                              KSh {item.price.toLocaleString()}
+                            </p>
                           </div>
                         </div>
 
@@ -490,20 +376,22 @@ export default function CartPage() {
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
                               disabled={syncing || (currentStock > 0 && item.quantity >= currentStock)}
                               className={`h-8 w-8 rounded-lg border transition ${
-                                (syncing || (currentStock > 0 && item.quantity >= currentStock))
-                                  ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed" 
+                                syncing || (currentStock > 0 && item.quantity >= currentStock)
+                                  ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
                                   : "border-slate-200 bg-white text-slate-600 hover:bg-purple-50 hover:border-purple-200"
                               }`}
                             >
                               <Plus size={14} className="mx-auto" />
                             </button>
                           </div>
-                          {(currentStock > 0 && item.quantity >= currentStock) && (
+                          {currentStock > 0 && item.quantity >= currentStock && (
                             <span className="text-[10px] text-orange-500">Max ({currentStock})</span>
                           )}
 
                           <div className="w-24 text-right">
-                            <p className="font-bold text-purple-600">KSh {(item.price * item.quantity).toLocaleString()}</p>
+                            <p className="font-bold text-purple-600">
+                              KSh {(item.price * item.quantity).toLocaleString()}
+                            </p>
                           </div>
 
                           <button onClick={() => removeItem(item.id)} disabled={syncing} className="text-red-400 hover:text-red-600 transition disabled:opacity-50">
@@ -523,14 +411,15 @@ export default function CartPage() {
                           </button>
                         </div>
                         <div className="flex items-center gap-4">
-                          <p className="text-lg font-bold text-purple-600">KSh {(item.price * item.quantity).toLocaleString()}</p>
+                          <p className="text-lg font-bold text-purple-600">
+                            KSh {(item.price * item.quantity).toLocaleString()}
+                          </p>
                           <button onClick={() => removeItem(item.id)} disabled={syncing} className="text-red-400">
                             <Trash2 size={16} />
                           </button>
                         </div>
                       </div>
-                      
-                      {/* Stock progress bar */}
+
                       {currentStock > 0 && (
                         <div className="mt-3 hidden md:block">
                           <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
@@ -538,7 +427,7 @@ export default function CartPage() {
                             <span>{Math.min(Math.round((item.quantity / currentStock) * 100), 100)}% of stock</span>
                           </div>
                           <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
-                            <div 
+                            <div
                               className="h-full bg-purple-200 rounded-full transition-all"
                               style={{ width: `${Math.min((item.quantity / currentStock) * 100, 100)}%` }}
                             />
@@ -563,6 +452,7 @@ export default function CartPage() {
             )}
           </div>
 
+          {/* Summary */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm sticky top-28">
               <h3 className="text-xl font-black text-slate-900 mb-4">Order Summary</h3>
@@ -572,7 +462,6 @@ export default function CartPage() {
                   <span className="text-slate-600">Subtotal</span>
                   <span className="font-semibold text-slate-900">KSh {getSubtotal().toLocaleString()}</span>
                 </div>
-
                 <div className="flex justify-between text-sm">
                   <div className="flex items-center gap-2">
                     <Truck size={14} className="text-slate-400" />
@@ -598,17 +487,12 @@ export default function CartPage() {
                 </div>
               </div>
 
-              <button
-                onClick={handleCheckout}
-                disabled={cart.length === 0 || Object.keys(stockErrors).length > 0 || syncing}
-                className="w-full rounded-xl bg-purple-600 py-3.5 font-bold text-white transition hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                <CreditCard size={18} />
-                Proceed to Checkout
-              </button>
+
 
               {Object.keys(stockErrors).length > 0 && (
-                <p className="text-xs text-red-500 text-center mt-2">Please adjust quantities that exceed available stock</p>
+                <p className="text-xs text-red-500 text-center mt-2">
+                  Please adjust quantities that exceed available stock
+                </p>
               )}
 
               <div className="mt-4 flex items-center justify-center gap-4 text-xs text-slate-400">
@@ -624,11 +508,18 @@ export default function CartPage() {
             <h3 className="text-lg font-bold text-slate-900 mb-4">You may also like</h3>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {recommendedProducts.map((product) => (
-                <Link key={product.id} to={`/product/${product.id}`} className="group">
+                <Link key={product.id} to="/categories" className="group">
                   <div className="bg-white rounded-xl border border-slate-200 p-3 text-center hover:shadow-md transition">
-                    <img src={product.image || "https://via.placeholder.com/150"} alt={product.name} className="h-24 w-full object-contain mb-2" onError={(e) => { e.target.src = "https://via.placeholder.com/150"; }} />
+                    <img
+                      src={product.image || "https://via.placeholder.com/150"}
+                      alt={product.name}
+                      className="h-24 w-full object-contain mb-2"
+                      onError={(e) => { e.target.src = "https://via.placeholder.com/150"; }}
+                    />
                     <p className="text-sm font-medium text-slate-800 line-clamp-2">{product.name}</p>
-                    <p className="text-purple-600 font-bold mt-1">KSh {product.price?.toLocaleString()}</p>
+                    <p className="text-purple-600 font-bold mt-1">
+                      KSh {product.price?.toLocaleString()}
+                    </p>
                   </div>
                 </Link>
               ))}

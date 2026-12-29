@@ -1,35 +1,17 @@
 // src/components/CategoriesPage.jsx
 import { useEffect, useMemo, useState } from "react";
 import {
-  Search,
-  ArrowLeft,
-  ChevronRight,
-  Headphones,
-  FlaskConical,
-  Sofa,
-  Shirt,
-  Laptop,
-  Gamepad2,
-  Baby,
-  Dumbbell,
-  ShoppingBasket,
-  Car,
-  BookOpen,
-  Flower2,
-  Package,
-  X,
-  Plus,
-  Minus,
-  ShoppingCart,
-  Star,
-  MessageSquare,
-  Heart,
-  ChevronDown,
+  Search, ArrowLeft, ChevronRight, Headphones, FlaskConical, Sofa, Shirt,
+  Laptop, Gamepad2, Baby, Dumbbell, ShoppingBasket, Car, BookOpen, Flower2,
+  Package, X, Plus, Minus, ShoppingCart, Star, MessageSquare, Heart, ChevronDown,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { productApi, reviewApi, orderApi, wishlistApi } from "../services/api";
 
 export default function CategoriesPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
   const [products, setProducts] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [activeCategory, setActiveCategory] = useState("Electronics");
@@ -51,19 +33,29 @@ export default function CategoriesPage() {
   const [cartMessage, setCartMessage] = useState(null);
   const [showAllProducts, setShowAllProducts] = useState(false);
 
-  // Cards to show initially (2 rows x 4 columns = 8 cards)
   const INITIAL_DISPLAY_COUNT = 8;
 
-  // Delivery fee constant
-  const DELIVERY_FEE = 150;
+  // ✅ Read ?category and ?search from URL
+  useEffect(() => {
+    const cat = searchParams.get("category");
+    const q = searchParams.get("search");
+    if (cat) {
+      // try to match a category in our list (case-insensitive)
+      const match = categories.find(
+        (c) => c.name.toLowerCase() === cat.toLowerCase() ||
+               c.name.toLowerCase().replace(/ & /g, "-").replace(/ /g, "-") === cat.toLowerCase()
+      );
+      if (match) setActiveCategory(match.name);
+    }
+    if (q) setSearchTerm(q);
+    // eslint-disable-next-line
+  }, [searchParams]);
 
-  // Load user from localStorage
+  // Load user
   useEffect(() => {
     const userData = localStorage.getItem("user");
     if (userData) {
-      try {
-        setUser(JSON.parse(userData));
-      } catch (e) {}
+      try { setUser(JSON.parse(userData)); } catch {}
     }
   }, []);
 
@@ -74,83 +66,63 @@ export default function CategoriesPage() {
       try {
         const parsedCart = JSON.parse(savedCart);
         setCart(parsedCart);
-        const totalItems = parsedCart.reduce((sum, item) => sum + item.quantity, 0);
-        setCartCount(totalItems);
-      } catch (e) {}
+        setCartCount(parsedCart.reduce((sum, item) => sum + item.quantity, 0));
+      } catch {}
     }
   }, []);
 
-  // Save cart to localStorage whenever it changes
   useEffect(() => {
     localStorage.setItem("cart", JSON.stringify(cart));
-    const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-    setCartCount(totalItems);
+    setCartCount(cart.reduce((sum, item) => sum + item.quantity, 0));
   }, [cart]);
 
-  // Reset showAll when category or search changes
-  useEffect(() => {
-    setShowAllProducts(false);
-  }, [activeCategory, searchTerm]);
+  useEffect(() => { setShowAllProducts(false); }, [activeCategory, searchTerm]);
 
-  // Load wishlist based on user login status
-  useEffect(() => {
-    loadWishlist();
-  }, [user]);
+  useEffect(() => { loadWishlist(); }, [user]); // eslint-disable-line
 
   const loadWishlist = async () => {
     setLoadingWishlist(true);
-    
     if (user && user.id) {
       try {
-        const response = await fetch(`http://localhost:5000/wishlists?userId=${user.id}`);
-        const wishlistItems = await response.json();
-        
-        const enrichedWishlist = await Promise.all(
+        const res = await wishlistApi.getWishlist(user.id);
+        const wishlistItems = res.data;
+        const enriched = await Promise.all(
           wishlistItems.map(async (item) => {
             try {
-              const productRes = await fetch(`http://localhost:5000/products/${item.productId}`);
-              if (productRes.ok) {
-                const product = await productRes.json();
-                return {
-                  id: item.id,
-                  productId: product.id,
-                  name: product.name,
-                  price: product.price,
-                  image: product.image,
-                  category: product.category,
-                  addedAt: item.createdAt
-                };
-              }
-              return null;
-            } catch (error) {
-              console.error("Failed to fetch product:", error);
-              return null;
-            }
+              const productRes = await productApi.getById(item.productId);
+              const product = productRes.data;
+              return {
+                id: item.id,
+                productId: product.id,
+                name: product.name,
+                price: product.price,
+                image: product.image,
+                category: product.category,
+                addedAt: item.createdAt,
+              };
+            } catch { return null; }
           })
         );
-        
-        const validWishlist = enrichedWishlist.filter(item => item !== null);
-        setWishlist(validWishlist);
-        setWishlistIds(new Set(validWishlist.map(item => item.productId)));
-        
-      } catch (error) {
-        console.error("Failed to load wishlist from database:", error);
+        const valid = enriched.filter(Boolean);
+        setWishlist(valid);
+        setWishlistIds(new Set(valid.map((item) => item.productId)));
+      } catch (err) {
+        console.error("Failed to load wishlist:", err);
       }
     } else {
-      const savedWishlist = localStorage.getItem("public_wishlist");
-      if (savedWishlist) {
+      const saved = localStorage.getItem("public_wishlist");
+      if (saved) {
         try {
-          const parsedWishlist = JSON.parse(savedWishlist);
-          setWishlist(parsedWishlist);
-          setWishlistIds(new Set(parsedWishlist.map(item => item.id)));
-        } catch (e) {}
+          const parsed = JSON.parse(saved);
+          setWishlist(parsed);
+          setWishlistIds(new Set(parsed.map((i) => i.id)));
+        } catch {}
       }
     }
-    
     setLoadingWishlist(false);
   };
 
-  // Fetch products, reviews, and user orders
+  // Fetch products/reviews/user orders
   useEffect(() => {
     fetchProducts();
     fetchReviews();
@@ -159,35 +131,26 @@ export default function CategoriesPage() {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch("http://localhost:5000/products");
-      const data = await res.json();
-      setProducts(data);
-    } catch (err) {
-      console.error("Failed to fetch products:", err);
-    }
+      const res = await productApi.getAll();
+      setProducts(res.data);
+    } catch (err) { console.error("Failed to fetch products:", err); }
   };
 
   const fetchReviews = async () => {
     try {
-      const res = await fetch("http://localhost:5000/reviews");
-      const data = await res.json();
-      setReviews(data);
-    } catch (err) {
-      console.error("Failed to fetch reviews:", err);
-    }
+      const res = await reviewApi.getAll();
+      setReviews(res.data);
+    } catch (err) { console.error("Failed to fetch reviews:", err); }
   };
 
   const fetchUserOrders = async () => {
     try {
-      const res = await fetch("http://localhost:5000/orders");
-      const allOrders = await res.json();
-      const userOrdersList = allOrders.filter(
+      const res = await orderApi.getAll();
+      const userOrdersList = res.data.filter(
         (order) => order.customerEmail === user.email || order.userId === user.id
       );
       setUserOrders(userOrdersList);
-    } catch (err) {
-      console.error("Failed to fetch orders:", err);
-    }
+    } catch (err) { console.error("Failed to fetch orders:", err); }
   };
 
   const categories = [
@@ -209,35 +172,31 @@ export default function CategoriesPage() {
     return products.filter((product) => {
       const matchesCategory = product.category?.toLowerCase() === activeCategory.toLowerCase();
       const matchesSearch = product.name?.toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesCategory && matchesSearch && product.status === "active";
+      return matchesCategory && matchesSearch && (product.status === "active" || product.status === undefined);
     });
   }, [products, activeCategory, searchTerm]);
 
-  // Get displayed products based on showAll state
   const displayedProducts = useMemo(() => {
-    if (showAllProducts || filteredProducts.length <= INITIAL_DISPLAY_COUNT) {
-      return filteredProducts;
-    }
+    if (showAllProducts || filteredProducts.length <= INITIAL_DISPLAY_COUNT) return filteredProducts;
     return filteredProducts.slice(0, INITIAL_DISPLAY_COUNT);
   }, [filteredProducts, showAllProducts]);
 
   const productReviews = useMemo(() => {
     if (!selectedProduct) return [];
     return reviews.filter(
-      (review) => review.productId === selectedProduct.id && review.status === "approved"
+      (r) => r.productId === selectedProduct.id && r.status === "approved"
     );
   }, [reviews, selectedProduct]);
 
   const checkCanReview = (product) => {
     if (!user) return false;
-    const alreadyReviewed = reviews.some(
-      (review) => review.productId === product.id && review.userEmail === user.email
+    const already = reviews.some(
+      (r) => r.productId === product.id && r.userEmail === user.email
     );
-    if (alreadyReviewed) return false;
-    const hasPurchased = userOrders.some((order) =>
+    if (already) return false;
+    return userOrders.some((order) =>
       order.items?.some((item) => item.productId === product.id || item.id === product.id)
     );
-    return hasPurchased;
   };
 
   const openModal = (product) => {
@@ -257,42 +216,27 @@ export default function CategoriesPage() {
   const handleQuantityChange = (newQuantity) => {
     if (!selectedProduct) return;
     const stock = selectedProduct.stock || 1;
-    const clamped = Math.min(Math.max(1, newQuantity), stock);
-    setQuantity(clamped);
+    setQuantity(Math.min(Math.max(1, newQuantity), stock));
   };
 
-  // Add to cart function with delivery fee
   const addToCart = () => {
     if (!selectedProduct) return;
-    
     const stock = selectedProduct.stock || 1;
-    if (quantity > stock) {
-      alert(`Only ${stock} item(s) available in stock.`);
-      return;
-    }
-    if (stock === 0) {
-      alert("This product is out of stock.");
-      return;
-    }
+    if (quantity > stock) return alert(`Only ${stock} item(s) available in stock.`);
+    if (stock === 0) return alert("This product is out of stock.");
 
     const currentCart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const existingItemIndex = currentCart.findIndex((item) => item.id === selectedProduct.id);
-    
+    const idx = currentCart.findIndex((i) => i.id === selectedProduct.id);
+
     let updatedCart;
-    if (existingItemIndex !== -1) {
-      const existingItem = currentCart[existingItemIndex];
-      const newQuantity = existingItem.quantity + quantity;
-      
-      if (newQuantity > stock) {
-        alert(`You already have ${existingItem.quantity} in cart. Only ${stock - existingItem.quantity} more can be added.`);
-        return;
+    if (idx !== -1) {
+      const existing = currentCart[idx];
+      const newQty = existing.quantity + quantity;
+      if (newQty > stock) {
+        return alert(`You already have ${existing.quantity} in cart. Only ${stock - existing.quantity} more can be added.`);
       }
-      
       updatedCart = [...currentCart];
-      updatedCart[existingItemIndex] = {
-        ...existingItem,
-        quantity: newQuantity
-      };
+      updatedCart[idx] = { ...existing, quantity: newQty };
     } else {
       updatedCart = [
         ...currentCart,
@@ -302,125 +246,70 @@ export default function CategoriesPage() {
           price: selectedProduct.price,
           image: selectedProduct.image,
           category: selectedProduct.category,
-          quantity: quantity,
-          deliveryFee: DELIVERY_FEE,
+          quantity,
         },
       ];
     }
-    
     localStorage.setItem("cart", JSON.stringify(updatedCart));
     setCart(updatedCart);
-    
-    setCartMessage({
-      type: "success",
-      text: `✓ Added ${quantity} x ${selectedProduct.name} to cart!`
-    });
+    setCartMessage({ type: "success", text: `✓ Added ${quantity} x ${selectedProduct.name} to cart!` });
     setTimeout(() => setCartMessage(null), 2000);
-    
     closeModal();
   };
 
-  // Remove from wishlist (unlike)
   const removeFromWishlist = async (product, e) => {
     e.stopPropagation();
-    
     if (user && user.id) {
       try {
-        const wishlistItem = wishlist.find(item => item.productId === product.id);
-        if (wishlistItem) {
-          await fetch(`http://localhost:5000/wishlists/${wishlistItem.id}`, {
-            method: "DELETE",
-          });
-        }
-        
-        setWishlist(prev => prev.filter(item => item.productId !== product.id));
-        setWishlistIds(prev => {
-          const newSet = new Set(prev);
-          newSet.delete(product.id);
-          return newSet;
-        });
-        
-        setWishlistMessage({
-          type: "info",
-          text: `✓ Removed "${product.name}" from wishlist`
-        });
+        const item = wishlist.find((i) => i.productId === product.id);
+        if (item) await wishlistApi.removeItem(item.id);
+        setWishlist((prev) => prev.filter((i) => i.productId !== product.id));
+        setWishlistIds((prev) => { const s = new Set(prev); s.delete(product.id); return s; });
+        setWishlistMessage({ type: "info", text: `✓ Removed "${product.name}" from wishlist` });
         setTimeout(() => setWishlistMessage(null), 2000);
-      } catch (error) {
-        console.error("Failed to remove from wishlist:", error);
-      }
+      } catch (err) { console.error("Failed to remove from wishlist:", err); }
     } else {
-      const currentWishlist = JSON.parse(localStorage.getItem("public_wishlist") || "[]");
-      const updatedWishlist = currentWishlist.filter(item => item.id !== product.id);
-      setWishlist(updatedWishlist);
-      setWishlistIds(prev => {
-        const newSet = new Set(prev);
-        newSet.delete(product.id);
-        return newSet;
-      });
-      localStorage.setItem("public_wishlist", JSON.stringify(updatedWishlist));
-      
-      setWishlistMessage({
-        type: "info",
-        text: `✓ Removed "${product.name}" from wishlist`
-      });
+      const current = JSON.parse(localStorage.getItem("public_wishlist") || "[]");
+      const updated = current.filter((i) => i.id !== product.id);
+      setWishlist(updated);
+      setWishlistIds((prev) => { const s = new Set(prev); s.delete(product.id); return s; });
+      localStorage.setItem("public_wishlist", JSON.stringify(updated));
+      setWishlistMessage({ type: "info", text: `✓ Removed "${product.name}" from wishlist` });
       setTimeout(() => setWishlistMessage(null), 2000);
     }
   };
 
-  // Add to wishlist
   const addToWishlist = async (product, e) => {
     e.stopPropagation();
-    
-    // Check if already in wishlist
-    if (wishlistIds.has(product.id)) {
-      removeFromWishlist(product, e);
-      return;
-    }
-    
+    if (wishlistIds.has(product.id)) return removeFromWishlist(product, e);
+
     if (user && user.id) {
       setLoadingWishlist(true);
-      
       try {
-        const response = await fetch("http://localhost:5000/wishlists", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: Date.now(),
-            userId: user.id,
-            productId: product.id,
-            createdAt: new Date().toISOString()
-          }),
+        await wishlistApi.addItem({
+          id: Date.now(),
+          userId: user.id,
+          productId: product.id,
+          createdAt: new Date().toISOString(),
         });
-        
-        if (response.ok) {
-          const wishlistItem = {
-            id: Date.now(),
-            productId: product.id,
-            name: product.name,
-            price: product.price,
-            image: product.image,
-            category: product.category,
-            addedAt: new Date().toISOString()
-          };
-          setWishlist(prev => [...prev, wishlistItem]);
-          setWishlistIds(prev => new Set([...prev, product.id]));
-          
-          setWishlistMessage({
-            type: "success",
-            text: `❤️ "${product.name}" added to wishlist!`
-          });
-          setTimeout(() => setWishlistMessage(null), 2000);
-        }
-      } catch (error) {
-        console.error("Failed to add to wishlist:", error);
-        setWishlistMessage({
-          type: "error",
-          text: "Failed to add to wishlist. Please try again."
-        });
+        const wishlistItem = {
+          id: Date.now(),
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          image: product.image,
+          category: product.category,
+          addedAt: new Date().toISOString(),
+        };
+        setWishlist((prev) => [...prev, wishlistItem]);
+        setWishlistIds((prev) => new Set([...prev, product.id]));
+        setWishlistMessage({ type: "success", text: `❤️ "${product.name}" added to wishlist!` });
         setTimeout(() => setWishlistMessage(null), 2000);
-      } finally {
-        setLoadingWishlist(false);
-      }
+      } catch (err) {
+        console.error("Failed to add to wishlist:", err);
+        setWishlistMessage({ type: "error", text: "Failed to add to wishlist." });
+        setTimeout(() => setWishlistMessage(null), 2000);
+      } finally { setLoadingWishlist(false); }
     } else {
       const wishlistItem = {
         id: product.id,
@@ -431,31 +320,20 @@ export default function CategoriesPage() {
         rating: product.rating || 4.5,
         reviews: product.reviews || 0,
         stock: product.stock || 10,
-        addedAt: new Date().toISOString()
+        addedAt: new Date().toISOString(),
       };
-      
-      const updatedWishlist = [...wishlist, wishlistItem];
-      setWishlist(updatedWishlist);
+      const updated = [...wishlist, wishlistItem];
+      setWishlist(updated);
       setWishlistIds(new Set([...wishlistIds, product.id]));
-      localStorage.setItem("public_wishlist", JSON.stringify(updatedWishlist));
-      
-      setWishlistMessage({
-        type: "success",
-        text: `❤️ "${product.name}" added to wishlist!`
-      });
+      localStorage.setItem("public_wishlist", JSON.stringify(updated));
+      setWishlistMessage({ type: "success", text: `❤️ "${product.name}" added to wishlist!` });
       setTimeout(() => setWishlistMessage(null), 2000);
     }
   };
 
   const submitReview = async () => {
-    if (!user) {
-      alert("Please login to leave a review.");
-      return;
-    }
-    if (!reviewComment.trim()) {
-      alert("Please enter a review comment.");
-      return;
-    }
+    if (!user) return alert("Please login to leave a review.");
+    if (!reviewComment.trim()) return alert("Please enter a review comment.");
 
     const reviewData = {
       id: `rev_${Date.now()}`,
@@ -471,104 +349,71 @@ export default function CategoriesPage() {
     };
 
     try {
-      const response = await fetch("http://localhost:5000/reviews", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(reviewData),
-      });
-      if (response.ok) {
-        alert("Review submitted! It will appear after admin approval.");
-        setShowReviewModal(false);
-        setReviewRating(5);
-        setReviewComment("");
-        await fetchReviews();
-        setCanReview(false);
-      } else {
-        throw new Error("Failed to submit review");
-      }
-    } catch (error) {
-      console.error(error);
+      await reviewApi.create(reviewData);
+      alert("Review submitted! It will appear after admin approval.");
+      setShowReviewModal(false);
+      setReviewRating(5);
+      setReviewComment("");
+      await fetchReviews();
+      setCanReview(false);
+    } catch (err) {
+      console.error(err);
       alert("Failed to submit review. Please try again.");
     }
   };
 
-  const getRatingStars = (rating, size = 14) => {
-    return (
-      <div className="flex items-center gap-0.5">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <Star
-            key={star}
-            size={size}
-            className={star <= rating ? "fill-yellow-400 text-yellow-400" : "text-slate-300"}
-          />
-        ))}
-      </div>
-    );
-  };
+  const getRatingStars = (rating, size = 14) => (
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <Star key={star} size={size} className={star <= rating ? "fill-yellow-400 text-yellow-400" : "text-slate-300"} />
+      ))}
+    </div>
+  );
 
   const getAverageRating = (productId) => {
-    const productReviewsList = reviews.filter(
-      (r) => r.productId === productId && r.status === "approved"
-    );
-    if (productReviewsList.length === 0) return null;
-    const avg = productReviewsList.reduce((sum, r) => sum + r.rating, 0) / productReviewsList.length;
-    return avg.toFixed(1);
+    const list = reviews.filter((r) => r.productId === productId && r.status === "approved");
+    if (!list.length) return null;
+    return (list.reduce((s, r) => s + r.rating, 0) / list.length).toFixed(1);
   };
 
-  const isOutOfStock = (product) => !product.stock || product.stock === 0;
-
-  const handleSeeAll = () => {
-    setShowAllProducts(true);
-  };
-
-  const handleShowLess = () => {
-    setShowAllProducts(false);
-  };
+  const isOutOfStock = (p) => !p.stock || p.stock === 0;
 
   return (
     <main className="min-h-screen bg-slate-50 pt-20">
-      {/* Toast Messages */}
       {wishlistMessage && (
         <div className={`fixed top-24 right-5 z-50 px-4 py-2 rounded-lg shadow-lg ${
-          wishlistMessage.type === "success" ? "bg-green-500 text-white" : 
+          wishlistMessage.type === "success" ? "bg-green-500 text-white" :
           wishlistMessage.type === "error" ? "bg-red-500 text-white" : "bg-blue-500 text-white"
         }`}>
           {wishlistMessage.text}
         </div>
       )}
-      
       {cartMessage && (
         <div className="fixed top-24 right-5 z-50 px-4 py-2 rounded-lg shadow-lg bg-green-500 text-white flex items-center gap-2 animate-bounce">
-          <ShoppingCart size={14} />
-          {cartMessage.text}
+          <ShoppingCart size={14} /> {cartMessage.text}
         </div>
       )}
 
-      {/* Fixed Header with Search Bar */}
+      {/* Fixed Header */}
       <header className="fixed top-0 left-0 right-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xl shadow-sm">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-5">
-          <Link
-            to="/"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm ring-1 ring-slate-200 hover:text-purple-600 transition"
-          >
+          <Link to="/" className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 shadow-sm ring-1 ring-slate-200 hover:text-purple-600 transition">
             <ArrowLeft size={18} />
           </Link>
 
-          {/* Search Bar - Full width on mobile */}
           <div className="flex flex-1 items-center rounded-full border border-slate-200 bg-slate-100 px-4 py-2">
             <Search className="text-slate-400" size={18} />
             <input
               type="text"
-              placeholder="Search products on SuuqHub..."
+              placeholder="Search products on SuqHub..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="ml-3 w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
             />
           </div>
 
-          {/* Wishlist Icon */}
           <button
-            onClick={() => navigate(user && user.id ? "/dashboard/wishlist" : "/wishlist")}
+            onClick={() => navigate("/wishlist")}
             className="relative p-2 rounded-full hover:bg-purple-50 transition"
           >
             <Heart size={20} className="text-slate-600 hover:text-purple-600 transition" />
@@ -579,11 +424,7 @@ export default function CategoriesPage() {
             )}
           </button>
 
-          {/* Cart Icon with Notification */}
-          <button
-            onClick={() => navigate("/cart")}
-            className="relative p-2 rounded-full hover:bg-purple-50 transition"
-          >
+          <button onClick={() => navigate("/cart")} className="relative p-2 rounded-full hover:bg-purple-50 transition">
             <ShoppingCart size={20} className="text-slate-600 hover:text-purple-600 transition" />
             {cartCount > 0 && (
               <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-purple-600 text-[10px] font-bold text-white">
@@ -601,7 +442,7 @@ export default function CategoriesPage() {
       </header>
 
       <section className="mx-auto max-w-7xl grid grid-cols-[260px_1fr] gap-6 px-5 py-6">
-        {/* Sidebar categories */}
+        {/* Sidebar */}
         <aside className="sticky top-24 h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           {categories.map((category) => {
             const Icon = category.icon;
@@ -623,9 +464,8 @@ export default function CategoriesPage() {
           })}
         </aside>
 
-        {/* Product grid */}
+        {/* Grid */}
         <div className="space-y-6">
-          {/* Search results info */}
           {searchTerm && (
             <div className="rounded-xl bg-white p-4 shadow-sm border border-slate-200">
               <p className="text-sm text-slate-600">
@@ -640,10 +480,9 @@ export default function CategoriesPage() {
               <Package size={52} className="text-purple-500" />
               <h2 className="mt-5 text-2xl font-black text-slate-900">No products found</h2>
               <p className="mt-2 max-w-md text-slate-500">
-                {searchTerm 
+                {searchTerm
                   ? `No products matching "${searchTerm}" in ${activeCategory}. Try a different search term.`
-                  : `Products posted by the admin under ${activeCategory} will appear here automatically.`
-                }
+                  : `Products in ${activeCategory} will appear here.`}
               </p>
             </div>
           ) : (
@@ -653,23 +492,17 @@ export default function CategoriesPage() {
                   <h2 className="text-2xl font-black text-slate-950">{activeCategory}</h2>
                   {searchTerm && (
                     <p className="text-sm text-slate-500 mt-1">
-                      {filteredProducts.length} product{filteredProducts.length !== 1 ? 's' : ''} found
+                      {filteredProducts.length} product{filteredProducts.length !== 1 ? "s" : ""} found
                     </p>
                   )}
                 </div>
                 {filteredProducts.length > INITIAL_DISPLAY_COUNT && !showAllProducts && (
-                  <button
-                    onClick={handleSeeAll}
-                    className="flex items-center gap-1 text-sm font-black text-purple-600 hover:text-purple-700 transition"
-                  >
+                  <button onClick={() => setShowAllProducts(true)} className="flex items-center gap-1 text-sm font-black text-purple-600 hover:text-purple-700 transition">
                     See All ({filteredProducts.length}) <ChevronRight size={16} />
                   </button>
                 )}
                 {showAllProducts && filteredProducts.length > INITIAL_DISPLAY_COUNT && (
-                  <button
-                    onClick={handleShowLess}
-                    className="flex items-center gap-1 text-sm font-black text-purple-600 hover:text-purple-700 transition"
-                  >
+                  <button onClick={() => setShowAllProducts(false)} className="flex items-center gap-1 text-sm font-black text-purple-600 hover:text-purple-700 transition">
                     Show Less <ChevronDown size={16} />
                   </button>
                 )}
@@ -679,29 +512,18 @@ export default function CategoriesPage() {
                 {displayedProducts.map((product) => {
                   const avgRating = getAverageRating(product.id);
                   const isInWishlist = wishlistIds.has(product.id);
-                  
                   return (
                     <div
                       key={product.id}
-                      className={`group relative cursor-pointer text-center ${
-                        isOutOfStock(product) ? "opacity-50" : ""
-                      }`}
+                      className={`group relative cursor-pointer text-center ${isOutOfStock(product) ? "opacity-50" : ""}`}
                       onClick={() => !isOutOfStock(product) && openModal(product)}
                     >
-                      {/* Heart button with unlike functionality */}
                       <button
                         onClick={(e) => addToWishlist(product, e)}
                         disabled={loadingWishlist}
                         className="absolute top-2 right-2 z-10 p-1.5 rounded-full bg-white/80 backdrop-blur-sm shadow-sm hover:bg-white transition disabled:opacity-50"
                       >
-                        <Heart
-                          size={16}
-                          className={
-                            isInWishlist
-                              ? "fill-red-500 text-red-500"
-                              : "text-slate-500 hover:text-red-500"
-                          }
-                        />
+                        <Heart size={16} className={isInWishlist ? "fill-red-500 text-red-500" : "text-slate-500 hover:text-red-500"} />
                       </button>
 
                       <div className="overflow-hidden rounded-xl bg-slate-50 p-3">
@@ -711,16 +533,10 @@ export default function CategoriesPage() {
                           className="h-32 w-full object-contain transition duration-500 group-hover:scale-110"
                         />
                       </div>
-                      <h3 className="mt-3 text-sm font-bold text-slate-800 line-clamp-2">
-                        {product.name}
-                      </h3>
-                      <p className="mt-1 text-sm font-black text-purple-600">
-                        KSh {product.price?.toLocaleString()}
-                      </p>
+                      <h3 className="mt-3 text-sm font-bold text-slate-800 line-clamp-2">{product.name}</h3>
+                      <p className="mt-1 text-sm font-black text-purple-600">KSh {product.price?.toLocaleString()}</p>
                       {product.oldPrice && (
-                        <p className="text-xs text-slate-400 line-through">
-                          KSh {product.oldPrice?.toLocaleString()}
-                        </p>
+                        <p className="text-xs text-slate-400 line-through">KSh {product.oldPrice?.toLocaleString()}</p>
                       )}
                       {avgRating && (
                         <div className="flex items-center justify-center gap-1 mt-1">
@@ -728,19 +544,16 @@ export default function CategoriesPage() {
                           <span className="text-[10px] text-slate-500">({avgRating})</span>
                         </div>
                       )}
-                      {isOutOfStock(product) && (
-                        <p className="text-xs text-red-500 mt-1">Out of stock</p>
-                      )}
+                      {isOutOfStock(product) && <p className="text-xs text-red-500 mt-1">Out of stock</p>}
                     </div>
                   );
                 })}
               </div>
 
-              {/* Show "See All" button at bottom when not showing all */}
               {filteredProducts.length > INITIAL_DISPLAY_COUNT && !showAllProducts && (
                 <div className="mt-8 flex justify-center">
                   <button
-                    onClick={handleSeeAll}
+                    onClick={() => setShowAllProducts(true)}
                     className="flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-6 py-3 text-sm font-semibold text-purple-600 transition hover:bg-purple-50 hover:border-purple-300"
                   >
                     View All {filteredProducts.length} Products
@@ -755,27 +568,14 @@ export default function CategoriesPage() {
 
       {/* Product Modal */}
       {selectedProduct && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={closeModal}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={closeModal}
-              className="absolute right-4 top-4 z-10 rounded-full bg-white p-2 shadow-lg hover:bg-slate-100 transition"
-            >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={closeModal}>
+          <div className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <button onClick={closeModal} className="absolute right-4 top-4 z-10 rounded-full bg-white p-2 shadow-lg hover:bg-slate-100 transition">
               <X size={18} />
             </button>
             <div className="grid md:grid-cols-2">
               <div className="bg-slate-100 p-6 flex items-center justify-center">
-                <img
-                  src={selectedProduct.image}
-                  alt={selectedProduct.name}
-                  className="h-64 w-full object-contain"
-                />
+                <img src={selectedProduct.image} alt={selectedProduct.name} className="h-64 w-full object-contain" />
               </div>
               <div className="p-6">
                 <h2 className="text-xl font-black text-slate-950">{selectedProduct.name}</h2>
@@ -784,17 +584,10 @@ export default function CategoriesPage() {
                   {selectedProduct.description || "No description available."}
                 </p>
                 <div className="mt-4">
-                  <p className="text-2xl font-black text-purple-600">
-                    KSh {selectedProduct.price?.toLocaleString()}
-                  </p>
+                  <p className="text-2xl font-black text-purple-600">KSh {selectedProduct.price?.toLocaleString()}</p>
                   {selectedProduct.oldPrice && (
-                    <p className="text-sm text-slate-400 line-through">
-                      KSh {selectedProduct.oldPrice?.toLocaleString()}
-                    </p>
+                    <p className="text-sm text-slate-400 line-through">KSh {selectedProduct.oldPrice?.toLocaleString()}</p>
                   )}
-                  <p className="text-sm text-slate-500 mt-1">
-                    Delivery Fee: KSh {DELIVERY_FEE}
-                  </p>
                 </div>
                 {productReviews.length > 0 && (
                   <div className="mt-3 flex items-center gap-2">
@@ -806,51 +599,32 @@ export default function CategoriesPage() {
                 )}
                 <div className="mt-4">
                   <p className="text-sm text-slate-500">Stock: {selectedProduct.stock || 0} units</p>
-                  {selectedProduct.stock === 0 && (
-                    <p className="text-sm text-red-500 mt-1">Out of stock</p>
-                  )}
+                  {selectedProduct.stock === 0 && <p className="text-sm text-red-500 mt-1">Out of stock</p>}
                 </div>
                 {selectedProduct.stock > 0 ? (
                   <div className="mt-5 flex items-center gap-3">
                     <div className="flex items-center rounded-lg border border-slate-200">
-                      <button
-                        onClick={() => handleQuantityChange(quantity - 1)}
-                        disabled={quantity <= 1}
-                        className="p-2 hover:bg-slate-100 disabled:opacity-40"
-                      >
+                      <button onClick={() => handleQuantityChange(quantity - 1)} disabled={quantity <= 1} className="p-2 hover:bg-slate-100 disabled:opacity-40">
                         <Minus size={16} />
                       </button>
                       <span className="w-10 text-center font-bold text-sm">{quantity}</span>
-                      <button
-                        onClick={() => handleQuantityChange(quantity + 1)}
-                        disabled={quantity >= (selectedProduct.stock || 0)}
-                        className="p-2 hover:bg-slate-100 disabled:opacity-40"
-                      >
+                      <button onClick={() => handleQuantityChange(quantity + 1)} disabled={quantity >= (selectedProduct.stock || 0)} className="p-2 hover:bg-slate-100 disabled:opacity-40">
                         <Plus size={16} />
                       </button>
                     </div>
-                    <button
-                      onClick={addToCart}
-                      className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-purple-600 py-2.5 text-sm font-bold text-white hover:bg-purple-700 transition"
-                    >
+                    <button onClick={addToCart} className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-purple-600 py-2.5 text-sm font-bold text-white hover:bg-purple-700 transition">
                       <ShoppingCart size={16} /> Add to Cart
                     </button>
                   </div>
                 ) : (
                   <div className="mt-5">
-                    <button
-                      disabled
-                      className="w-full flex items-center justify-center gap-2 rounded-lg bg-gray-300 py-2.5 text-sm font-bold text-gray-500 cursor-not-allowed"
-                    >
+                    <button disabled className="w-full flex items-center justify-center gap-2 rounded-lg bg-gray-300 py-2.5 text-sm font-bold text-gray-500 cursor-not-allowed">
                       Out of Stock
                     </button>
                   </div>
                 )}
                 {canReview && (
-                  <button
-                    onClick={() => setShowReviewModal(true)}
-                    className="mt-4 w-full flex items-center justify-center gap-2 rounded-lg border border-purple-200 bg-purple-50 py-2 text-sm font-semibold text-purple-600 hover:bg-purple-100 transition"
-                  >
+                  <button onClick={() => setShowReviewModal(true)} className="mt-4 w-full flex items-center justify-center gap-2 rounded-lg border border-purple-200 bg-purple-50 py-2 text-sm font-semibold text-purple-600 hover:bg-purple-100 transition">
                     <MessageSquare size={14} /> Write a Review
                   </button>
                 )}
@@ -859,8 +633,7 @@ export default function CategoriesPage() {
             {productReviews.length > 0 && (
               <div className="border-t border-slate-200 p-5">
                 <h3 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
-                  <MessageSquare size={16} className="text-purple-600" />
-                  Customer Reviews
+                  <MessageSquare size={16} className="text-purple-600" /> Customer Reviews
                 </h3>
                 <div className="space-y-3 max-h-48 overflow-y-auto">
                   {productReviews.map((review) => (
@@ -868,13 +641,9 @@ export default function CategoriesPage() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           {getRatingStars(review.rating, 12)}
-                          <span className="text-sm font-medium text-slate-900">
-                            {review.userName || "Customer"}
-                          </span>
+                          <span className="text-sm font-medium text-slate-900">{review.userName || "Customer"}</span>
                         </div>
-                        <span className="text-xs text-slate-400">
-                          {new Date(review.createdAt).toLocaleDateString()}
-                        </span>
+                        <span className="text-xs text-slate-400">{new Date(review.createdAt).toLocaleDateString()}</span>
                       </div>
                       <p className="mt-1 text-sm text-slate-600">{review.comment}</p>
                     </div>
@@ -886,60 +655,32 @@ export default function CategoriesPage() {
         </div>
       )}
 
-      {/* Write Review Modal */}
+      {/* Review Modal */}
       {showReviewModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setShowReviewModal(false)}
-        >
-          <div
-            className="relative max-w-md w-full bg-white rounded-2xl shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setShowReviewModal(false)}
-              className="absolute right-4 top-4 z-10 rounded-full bg-white p-2 shadow-lg hover:bg-slate-100 transition"
-            >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowReviewModal(false)}>
+          <div className="relative max-w-md w-full bg-white rounded-2xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setShowReviewModal(false)} className="absolute right-4 top-4 z-10 rounded-full bg-white p-2 shadow-lg hover:bg-slate-100 transition">
               <X size={18} />
             </button>
             <div className="p-5">
               <div className="text-center mb-3">
-                <img
-                  src={selectedProduct?.image}
-                  alt={selectedProduct?.name}
-                  className="w-14 h-14 rounded-xl object-cover mx-auto mb-2"
-                />
+                <img src={selectedProduct?.image} alt={selectedProduct?.name} className="w-14 h-14 rounded-xl object-cover mx-auto mb-2" />
                 <h3 className="text-lg font-bold text-slate-900">Write a Review</h3>
                 <p className="text-xs text-slate-500 mt-1">{selectedProduct?.name}</p>
               </div>
               <div className="space-y-3">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    Your Rating
-                  </label>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1">Your Rating</label>
                   <div className="flex gap-2">
                     {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        onClick={() => setReviewRating(star)}
-                        className="focus:outline-none"
-                      >
-                        <Star
-                          size={28}
-                          className={
-                            star <= reviewRating
-                              ? "fill-yellow-400 text-yellow-400"
-                              : "text-slate-300"
-                          }
-                        />
+                      <button key={star} onClick={() => setReviewRating(star)} className="focus:outline-none">
+                        <Star size={28} className={star <= reviewRating ? "fill-yellow-400 text-yellow-400" : "text-slate-300"} />
                       </button>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1">
-                    Your Review
-                  </label>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1">Your Review</label>
                   <textarea
                     rows={3}
                     value={reviewComment}
@@ -949,16 +690,10 @@ export default function CategoriesPage() {
                   />
                 </div>
                 <div className="flex gap-3 pt-2">
-                  <button
-                    onClick={() => setShowReviewModal(false)}
-                    className="flex-1 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                  >
+                  <button onClick={() => setShowReviewModal(false)} className="flex-1 rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                     Cancel
                   </button>
-                  <button
-                    onClick={submitReview}
-                    className="flex-1 rounded-lg bg-purple-600 py-2 text-sm font-semibold text-white hover:bg-purple-700"
-                  >
+                  <button onClick={submitReview} className="flex-1 rounded-lg bg-purple-600 py-2 text-sm font-semibold text-white hover:bg-purple-700">
                     Submit Review
                   </button>
                 </div>

@@ -3,21 +3,19 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { 
-  ShoppingBag, 
-  Mail, 
-  Lock, 
-  User, 
-  Phone, 
-  ArrowRight, 
-  Sparkles,
-  Truck,
+import {
+  ShoppingBag,
+  Mail,
+  Lock,
+  User,
+  Phone,
+  ArrowRight,
   ShieldCheck,
-  Headphones,
-  Star
+  Boxes,
+  Receipt,
+  BarChart3,
 } from "lucide-react";
-
-const USERS_API = "http://localhost:5000/users";
+import { authApi } from "../services/api";
 
 function Signup() {
   const navigate = useNavigate();
@@ -43,10 +41,7 @@ function Signup() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setFormData(prev => ({ ...prev, [name]: value }));
   };
 
   const handleSignup = async (e) => {
@@ -56,12 +51,10 @@ function Signup() {
       toast.error("Please enter email and password");
       return;
     }
-
     if (formData.password !== formData.confirmPassword) {
       toast.error("Passwords do not match");
       return;
     }
-
     if (formData.password.length < 6) {
       toast.error("Password must be at least 6 characters");
       return;
@@ -70,42 +63,15 @@ function Signup() {
     try {
       setIsSubmitting(true);
 
-      const checkResponse = await fetch(USERS_API);
-      const existingUsers = await checkResponse.json();
-      
-      const userExists = existingUsers.some(
-        user => user.email?.toLowerCase() === formData.email.toLowerCase()
-      );
-
-      if (userExists) {
-        toast.error("Email already exists. Please login instead.");
-        setIsSubmitting(false);
-        return;
-      }
-
-      const newUser = {
-        id: Date.now().toString(),
-        firstName: formData.firstName.trim() || "Shopper",
-        lastName: formData.lastName.trim() || "",
+      // ✅ Register via Python backend
+      await authApi.register({
+        firstName: formData.firstName.trim() || "Staff",
+        lastName: formData.lastName.trim(),
         email: formData.email.trim().toLowerCase(),
-        phone: formData.phone.trim() || "",
-        password: formData.password.trim(),
-        role: "user",
-        status: "active",
-        createdAt: new Date().toISOString(),
-      };
-
-      const response = await fetch(USERS_API, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(newUser),
+        phone: formData.phone.trim(),
+        password: formData.password,
+        role: "staff", // staff/cashier by default; admins are seeded
       });
-
-      if (!response.ok) {
-        throw new Error("Failed to create account");
-      }
 
       toast.success("Account created successfully! Please login.");
 
@@ -115,10 +81,13 @@ function Signup() {
           email: formData.email,
         },
       });
-
     } catch (err) {
       console.error("Signup error:", err);
-      toast.error("Failed to create account. Please try again.");
+      const msg =
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Failed to create account. Please try again.";
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -132,7 +101,6 @@ function Signup() {
         hideProgressBar={false}
         newestOnTop
         closeOnClick
-        rtl={false}
         pauseOnFocusLoss
         draggable
         pauseOnHover
@@ -140,27 +108,27 @@ function Signup() {
       />
 
       <div className="w-full max-w-6xl grid lg:grid-cols-2 bg-white rounded-3xl shadow-2xl overflow-hidden border border-purple-100">
-        {/* Left Side - Purple Gradient Brand Section */}
+        {/* LEFT — Brand panel (same design) */}
         <div className="hidden lg:flex relative bg-gradient-to-br from-purple-700 via-purple-800 to-purple-900 p-10 text-white flex-col justify-between">
           <div className="absolute top-0 right-0 w-40 h-40 bg-white/5 rounded-full blur-2xl" />
           <div className="absolute bottom-0 left-0 w-60 h-60 bg-white/5 rounded-full blur-3xl" />
-          
+
           <div className="relative z-10">
             <div className="inline-flex items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm border border-white/20">
               <ShoppingBag className="w-6 h-6" />
-              <span className="font-semibold text-lg">SuuqHub</span>
+              <span className="font-semibold text-lg">SuqHub</span>
             </div>
 
             <div className="mt-16">
               <p className="text-sm uppercase tracking-[0.25em] text-purple-200">
-                Join the Community
+                Join SuqHub
               </p>
               <h1 className="mt-4 text-4xl font-bold leading-tight">
-                Start shopping local today.
+                Create your staff account.
               </h1>
               <p className="mt-5 text-purple-200 text-base leading-7 max-w-lg">
-                Create an account to access exclusive deals, track orders, 
-                and support local businesses in Garissa.
+                Register to record sales, manage stock, and view reports —
+                everything your business needs to stay organized and grow.
               </p>
             </div>
           </div>
@@ -168,41 +136,41 @@ function Signup() {
           {/* Stats Grid */}
           <div className="relative z-10 grid grid-cols-2 gap-4 mt-12">
             <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
-              <p className="text-2xl font-bold">10K+</p>
-              <p className="text-sm text-purple-200">Happy Shoppers</p>
+              <p className="text-2xl font-bold">Real-Time</p>
+              <p className="text-sm text-purple-200">Stock Tracking</p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
-              <p className="text-2xl font-bold">500+</p>
-              <p className="text-sm text-purple-200">Local Sellers</p>
+              <p className="text-2xl font-bold">Fast</p>
+              <p className="text-sm text-purple-200">POS Sales</p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
               <p className="text-2xl font-bold">100%</p>
-              <p className="text-sm text-purple-200">Secure Payments</p>
+              <p className="text-sm text-purple-200">Secure Access</p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4 backdrop-blur-sm border border-white/20">
-              <p className="text-2xl font-bold">24/7</p>
-              <p className="text-sm text-purple-200">Support</p>
+              <p className="text-2xl font-bold">Reports</p>
+              <p className="text-sm text-purple-200">Sales Insights</p>
             </div>
           </div>
 
           {/* Features */}
           <div className="relative z-10 mt-8 space-y-3">
             <div className="flex items-center gap-3 text-sm text-purple-200">
-              <Truck className="w-4 h-4" />
-              <span>Free delivery on orders over KSh 2,500</span>
+              <Boxes className="w-4 h-4" />
+              <span>Track stock levels with low-stock alerts</span>
             </div>
             <div className="flex items-center gap-3 text-sm text-purple-200">
-              <ShieldCheck className="w-4 h-4" />
-              <span>100% secure payment protection</span>
+              <Receipt className="w-4 h-4" />
+              <span>Record sales fast and print receipts</span>
             </div>
             <div className="flex items-center gap-3 text-sm text-purple-200">
-              <Headphones className="w-4 h-4" />
-              <span>24/7 customer support</span>
+              <BarChart3 className="w-4 h-4" />
+              <span>View sales and inventory reports</span>
             </div>
           </div>
         </div>
 
-        {/* Right Side - Sign Up Form */}
+        {/* RIGHT — Sign Up form (same design) */}
         <div className="p-6 sm:p-10 lg:p-14 flex items-center">
           <div className="w-full max-w-md mx-auto">
             {/* Mobile Logo */}
@@ -211,10 +179,12 @@ function Signup() {
                 <ShoppingBag className="w-7 h-7" />
               </div>
               <h1 className="text-2xl font-bold text-slate-900">
-                <span className="text-purple-600">Suuq</span>
+                <span className="text-purple-600">Suq</span>
                 <span className="text-gray-900">Hub</span>
               </h1>
-              <p className="text-xs text-purple-600 mt-1 tracking-wider">SHOP LOCAL. EMPOWER BUSINESS.</p>
+              <p className="text-xs text-purple-600 mt-1 tracking-wider">
+                INVENTORY & SALES SYSTEM
+              </p>
             </div>
 
             <p className="text-sm font-semibold tracking-[0.2em] text-purple-600 uppercase">
@@ -224,7 +194,7 @@ function Signup() {
               Create your account
             </h2>
             <p className="mt-3 text-slate-500 leading-6">
-              Join SuuqHub to discover amazing products from local businesses.
+              Join SuqHub to manage inventory and sales for your business.
             </p>
 
             <form onSubmit={handleSignup} className="mt-6 space-y-4">
@@ -239,7 +209,7 @@ function Signup() {
                     <input
                       type="text"
                       name="firstName"
-                      placeholder="John"
+                      placeholder="Enter first name"
                       value={formData.firstName}
                       onChange={handleChange}
                       autoComplete="given-name"
@@ -256,7 +226,7 @@ function Signup() {
                     <input
                       type="text"
                       name="lastName"
-                      placeholder="Doe"
+                      placeholder="Enter last name"
                       value={formData.lastName}
                       onChange={handleChange}
                       autoComplete="family-name"
@@ -266,7 +236,7 @@ function Signup() {
                 </div>
               </div>
 
-              {/* Email Field - Required */}
+              {/* Email */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   Email Address <span className="text-purple-600">*</span>
@@ -286,7 +256,7 @@ function Signup() {
                 </div>
               </div>
 
-              {/* Phone Field - Optional */}
+              {/* Phone */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   Phone Number <span className="text-slate-400 text-xs">(optional)</span>
@@ -305,7 +275,7 @@ function Signup() {
                 </div>
               </div>
 
-              {/* Password Field - Required */}
+              {/* Password */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   Password <span className="text-purple-600">*</span>
@@ -325,7 +295,7 @@ function Signup() {
                 </div>
               </div>
 
-              {/* Confirm Password Field - Required */}
+              {/* Confirm Password */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
                   Confirm Password <span className="text-purple-600">*</span>
@@ -345,7 +315,6 @@ function Signup() {
                 </div>
               </div>
 
-              {/* Sign Up Button */}
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -365,7 +334,6 @@ function Signup() {
               </button>
             </form>
 
-            {/* Login Link */}
             <p className="mt-6 text-sm text-slate-600 text-center">
               Already have an account?{" "}
               <Link
@@ -375,14 +343,6 @@ function Signup() {
                 Login
               </Link>
             </p>
-
-            {/* Terms */}
-            {/* <p className="mt-6 text-xs text-slate-400 text-center">
-              By signing up, you agree to our{" "}
-              <a href="/terms" className="text-purple-600 hover:underline">Terms of Service</a>
-              {" "}and{" "}
-              <a href="/privacy" className="text-purple-600 hover:underline">Privacy Policy</a>
-            </p> */}
           </div>
         </div>
       </div>

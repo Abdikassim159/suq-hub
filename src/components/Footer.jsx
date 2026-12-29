@@ -6,40 +6,35 @@ import {
   MapPin,
   Clock,
   ShoppingBag,
-  Truck,
   ShieldCheck,
-  Headphones,
-  RotateCcw,
-  Heart,
+  Boxes,
+  Receipt,
 } from "lucide-react";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
 
-  const categories = [
-    { name: "Electronics", link: "/categories?category=electronics" },
-    { name: "Fashion", link: "/categories?category=fashion" },
-    { name: "Home & Living", link: "/categories?category=home-living" },
-    { name: "Beauty", link: "/categories?category=beauty" },
-    { name: "Sports", link: "/categories?category=sports" },
-    { name: "Books", link: "/categories?category=books" },
-    { name: "Automotive", link: "/categories?category=automotive" },
-    { name: "Groceries", link: "/categories?category=groceries" },
+  // ✅ Dynamic-feel: one link to browse all categories
+  const categoryLinks = [
+    { name: "Browse All Categories", link: "/categories" },
+    { name: "New Arrivals", link: "/categories" },
   ];
 
   const quickLinks = [
     { name: "Home", link: "/" },
     { name: "Categories", link: "/categories" },
+    { name: "Cart", link: "/cart" },
     { name: "Checkout", link: "/checkout" },
-    { name: "Track Order", link: "/dashboard/track-order" },
-    { name: "Return Policy", link: "/return-policy" },
-    { name: "Shipping Info", link: "/shipping-info" },
+    { name: "About", link: "/about" },
+    { name: "Contact", link: "/contact" },
   ];
 
-  const handleCategoryClick = (e, link) => {
-    e.preventDefault();
-    window.location.href = link;
-  };
+  const systemLinks = [
+    { name: "Staff Login", link: "/login" },
+    { name: "Staff Dashboard", link: "/dashboard" },
+    { name: "Admin Login", link: "/admin/login" },
+    { name: "Admin Dashboard", link: "/admin" },
+  ];
 
   return (
     <footer className="bg-slate-900 text-white">
@@ -55,15 +50,16 @@ export default function Footer() {
                 </div>
                 <div>
                   <h2 className="text-2xl font-black tracking-tight">
-                    <span className="text-purple-500">Suuq</span>
+                    <span className="text-purple-500">Suq</span>
                     <span className="text-white">Hub</span>
                   </h2>
                 </div>
               </div>
             </Link>
-            
+
             <p className="text-slate-400 text-sm leading-relaxed">
-              Shop Local. Empower Business. — SuuqHub connects you with trusted local vendors across Kenya.
+              Inventory & Sales Management System for small businesses — 
+              track stock, record sales, and grow with confidence.
             </p>
 
             {/* Contact Info */}
@@ -74,7 +70,7 @@ export default function Footer() {
               </div>
               <div className="flex items-center gap-3 text-sm text-slate-400">
                 <Mail size={16} className="text-purple-500 flex-shrink-0" />
-                <span>support@suuqhub.com</span>
+                <span>support@suqhub.com</span>
               </div>
               <div className="flex items-center gap-3 text-sm text-slate-400">
                 <MapPin size={16} className="text-purple-500 flex-shrink-0" />
@@ -108,69 +104,45 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Categories */}
+          {/* Shop / System Links */}
           <div>
             <h3 className="text-lg font-bold mb-4 relative inline-block">
-              Shop by Category
+              System Access
               <span className="absolute -bottom-1 left-0 h-0.5 w-8 bg-purple-500 rounded-full"></span>
             </h3>
             <ul className="space-y-2">
-              {categories.map((category) => (
-                <li key={category.name}>
+              {systemLinks.map((link) => (
+                <li key={link.name}>
                   <Link
-                    to={category.link}
+                    to={link.link}
                     className="text-slate-400 hover:text-purple-400 transition-colors duration-300 text-sm flex items-center gap-2 group"
                   >
                     <span className="w-0 group-hover:w-2 h-0.5 bg-purple-500 transition-all duration-300"></span>
-                    {category.name}
+                    {link.name}
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Customer Service */}
+          {/* Features / Trust */}
           <div>
             <h3 className="text-lg font-bold mb-4 relative inline-block">
-              Customer Service
+              Why SuqHub
               <span className="absolute -bottom-1 left-0 h-0.5 w-8 bg-purple-500 rounded-full"></span>
             </h3>
             <ul className="space-y-2">
-              <li>
-                <Link
-                  to="/dashboard/support"
-                  className="text-slate-400 hover:text-purple-400 transition-colors duration-300 text-sm flex items-center gap-2 group"
-                >
-                  <span className="w-0 group-hover:w-2 h-0.5 bg-purple-500 transition-all duration-300"></span>
-                  Help Center
-                </Link>
+              <li className="text-slate-400 text-sm flex items-center gap-2">
+                <Boxes size={15} className="text-purple-500 flex-shrink-0" />
+                Real-time stock tracking
               </li>
-              <li>
-                <Link
-                  to="/return-policy"
-                  className="text-slate-400 hover:text-purple-400 transition-colors duration-300 text-sm flex items-center gap-2 group"
-                >
-                  <span className="w-0 group-hover:w-2 h-0.5 bg-purple-500 transition-all duration-300"></span>
-                  Returns & Refunds
-                </Link>
+              <li className="text-slate-400 text-sm flex items-center gap-2">
+                <Receipt size={15} className="text-purple-500 flex-shrink-0" />
+                Fast POS sales recording
               </li>
-              <li>
-                <Link
-                  to="/shipping-info"
-                  className="text-slate-400 hover:text-purple-400 transition-colors duration-300 text-sm flex items-center gap-2 group"
-                >
-                  <span className="w-0 group-hover:w-2 h-0.5 bg-purple-500 transition-all duration-300"></span>
-                  Delivery Information
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/dashboard/orders"
-                  className="text-slate-400 hover:text-purple-400 transition-colors duration-300 text-sm flex items-center gap-2 group"
-                >
-                  <span className="w-0 group-hover:w-2 h-0.5 bg-purple-500 transition-all duration-300"></span>
-                  My Orders
-                </Link>
+              <li className="text-slate-400 text-sm flex items-center gap-2">
+                <ShieldCheck size={15} className="text-purple-500 flex-shrink-0" />
+                Secure role-based access
               </li>
             </ul>
 
@@ -178,16 +150,16 @@ export default function Footer() {
             <div className="mt-6 pt-4 border-t border-slate-800">
               <div className="flex flex-wrap gap-3">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
-                  <Truck size={14} className="text-purple-500" />
-                  <span>Free Delivery Over KSh 2,500</span>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-slate-400">
                   <ShieldCheck size={14} className="text-purple-500" />
-                  <span>Secure Payments</span>
+                  <span>Secure System</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400">
-                  <RotateCcw size={14} className="text-purple-500" />
-                  <span>7-Day Returns</span>
+                  <Boxes size={14} className="text-purple-500" />
+                  <span>Inventory Ready</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <Receipt size={14} className="text-purple-500" />
+                  <span>Sales Reports</span>
                 </div>
               </div>
             </div>
@@ -200,11 +172,12 @@ export default function Footer() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex flex-col sm:flex-row justify-between items-center gap-3 text-center sm:text-left">
             <p className="text-xs text-slate-500">
-              © {currentYear} SuuqHub. All rights reserved. Shop Local. Empower Business.
+              © {currentYear} SuqHub. All rights reserved. Inventory & Sales Management System.
             </p>
             <div className="flex gap-4 text-xs text-slate-500">
               <Link to="/" className="hover:text-purple-400 transition">Home</Link>
               <Link to="/categories" className="hover:text-purple-400 transition">Categories</Link>
+              <Link to="/cart" className="hover:text-purple-400 transition">Cart</Link>
               <Link to="/checkout" className="hover:text-purple-400 transition">Checkout</Link>
             </div>
           </div>

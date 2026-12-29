@@ -2,23 +2,19 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   Package,
-  Users,
   ShoppingCart,
   DollarSign,
-  Star,
-  Store,
+  AlertTriangle,
   TrendingUp,
-  BarChart3,
   PieChart,
   ArrowUp,
-  ArrowDown,
-  Eye,
-  Calendar,
+  Boxes,
+  Users,
 } from "lucide-react";
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -27,18 +23,15 @@ import {
   Pie,
   Cell,
   Legend,
-  AreaChart,
-  Area,
 } from "recharts";
+import { productApi, salesApi, inventoryApi, userApi } from "../../services/api";
 
 function DashboardOverview() {
   const [data, setData] = useState({
-    users: [],
     products: [],
-    orders: [],
-    sellers: [],
-    reviews: [],
-    categories: [],
+    sales: [],
+    lowStock: [],
+    users: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -46,18 +39,21 @@ function DashboardOverview() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [users, products, orders, sellers, reviews, categories] = await Promise.all([
-          fetch("http://localhost:5000/users").then(res => res.json()),
-          fetch("http://localhost:5000/products").then(res => res.json()),
-          fetch("http://localhost:5000/orders").then(res => res.json()),
-          fetch("http://localhost:5000/sellers").then(res => res.json()),
-          fetch("http://localhost:5000/reviews").then(res => res.json()),
-          fetch("http://localhost:5000/categories").then(res => res.json()),
+        const [productsRes, salesRes, lowStockRes, usersRes] = await Promise.all([
+          productApi.getAll(),
+          salesApi.getAllSales(),
+          inventoryApi.getLowStock(),
+          userApi.getAll(),
         ]);
-        setData({ users, products, orders, sellers, reviews, categories });
+        setData({
+          products: productsRes.data,
+          sales: salesRes.data,
+          lowStock: lowStockRes.data,
+          users: usersRes.data,
+        });
       } catch (err) {
         console.error("Error fetching dashboard data:", err);
-        setError("Failed to load dashboard data");
+        setError("Failed to load dashboard data. Is the backend running on :8000?");
       } finally {
         setLoading(false);
       }
@@ -65,74 +61,76 @@ function DashboardOverview() {
     fetchData();
   }, []);
 
+  // ---- Stats ----
   const stats = useMemo(() => {
-    const totalUsers = data.users.filter(u => u.role === "user").length;
+    const totalSales = data.sales.reduce((sum, s) => sum + (s.total || 0), 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const todaySales = data.sales
+      .filter((s) => (s.date || s.created_at || "").slice(0, 10) === today)
+      .reduce((sum, s) => sum + (s.total || 0), 0);
+
     const totalProducts = data.products.length;
-    const totalOrders = data.orders.length;
-    const totalSellers = data.sellers.length;
-    const totalRevenue = data.orders.reduce((sum, order) => sum + (order.total || 0), 0);
-    const totalReviews = data.reviews.length;
-    const avgRating = data.reviews.length > 0 
-      ? (data.reviews.reduce((sum, review) => sum + (review.rating || 0), 0) / data.reviews.length).toFixed(1)
-      : 0;
+    const lowStockCount = data.lowStock.length;
+    const stockValue = data.products.reduce(
+      (sum, p) => sum + (p.price || 0) * (p.stock || 0),
+      0
+    );
+    const totalCustomers = data.users.filter((u) => u.role !== "admin").length;
 
     return {
-      totalUsers,
+      totalSales,
+      todaySales,
       totalProducts,
-      totalOrders,
-      totalSellers,
-      totalRevenue,
-      totalReviews,
-      avgRating,
+      lowStockCount,
+      stockValue,
+      totalCustomers,
+      totalSalesCount: data.sales.length,
     };
   }, [data]);
 
+  // ---- Sales per day (last 7 days) ----
   const salesData = useMemo(() => {
-    const days = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthlySales = new Array(12).fill(0);
-    
-    data.orders.forEach((order) => {
-      const date = new Date(order.createdAt || order.orderDate);
-      const month = date.getMonth();
-      monthlySales[month] += order.total || 0;
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push(d.toISOString().slice(0, 10));
+    }
+    const map = {};
+    days.forEach((d) => (map[d] = 0));
+    data.sales.forEach((s) => {
+      const date = (s.date || s.created_at || "").slice(0, 10);
+      if (map[date] !== undefined) map[date] += s.total || 0;
     });
-    
-    return days.map((month, i) => ({ month, sales: monthlySales[i] }));
-  }, [data.orders]);
+    return days.map((d) => ({
+      day: new Date(d).toLocaleDateString("en", { weekday: "short" }),
+      sales: map[d],
+    }));
+  }, [data.sales]);
 
-  const orderStatus = useMemo(() => {
-    const statusCount = { pending: 0, processing: 0, shipped: 0, delivered: 0, cancelled: 0 };
-    data.orders.forEach((order) => {
-      const status = order.status?.toLowerCase();
-      if (status === "pending") statusCount.pending++;
-      else if (status === "processing") statusCount.processing++;
-      else if (status === "shipped") statusCount.shipped++;
-      else if (status === "delivered") statusCount.delivered++;
-      else if (status === "cancelled") statusCount.cancelled++;
-      else statusCount.pending++;
+  // ---- Sales by category ----
+  const categoryData = useMemo(() => {
+    const catMap = {};
+    data.sales.forEach((sale) => {
+      (sale.items || []).forEach((item) => {
+        const cat = item.category || "Other";
+        catMap[cat] = (catMap[cat] || 0) + (item.qty || 0) * (item.price || 0);
+      });
     });
-    return [
-      { name: "Pending", value: statusCount.pending, color: "#f59e0b" },
-      { name: "Processing", value: statusCount.processing, color: "#3b82f6" },
-      { name: "Shipped", value: statusCount.shipped, color: "#8b5cf6" },
-      { name: "Delivered", value: statusCount.delivered, color: "#10b981" },
-      { name: "Cancelled", value: statusCount.cancelled, color: "#ef4444" },
-    ];
-  }, [data.orders]);
+    const colors = ["#8b5cf6", "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#14b8a6"];
+    return Object.entries(catMap).map(([name, value], i) => ({
+      name,
+      value,
+      color: colors[i % colors.length],
+    }));
+  }, [data.sales]);
 
-  const recentOrders = useMemo(() => {
-    return [...data.orders]
-      .sort((a, b) => new Date(b.createdAt || b.orderDate) - new Date(a.createdAt || a.orderDate))
+  // ---- Recent sales ----
+  const recentSales = useMemo(() => {
+    return [...data.sales]
+      .sort((a, b) => new Date(b.date || b.created_at) - new Date(a.date || a.created_at))
       .slice(0, 5);
-  }, [data.orders]);
-
-  const statusColors = {
-    pending: "bg-yellow-100 text-yellow-700",
-    processing: "bg-blue-100 text-blue-700",
-    shipped: "bg-purple-100 text-purple-700",
-    delivered: "bg-green-100 text-green-700",
-    cancelled: "bg-red-100 text-red-700",
-  };
+  }, [data.sales]);
 
   if (loading) {
     return (
@@ -157,10 +155,53 @@ function DashboardOverview() {
     <div className="space-y-6">
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <StatCard title="Total Sales" value={`KSh ${stats.totalRevenue.toLocaleString()}`} growth="+18.6%" icon={<DollarSign className="h-6 w-6 text-emerald-600" />} bgColor="bg-emerald-50" />
-        <StatCard title="Total Orders" value={stats.totalOrders} growth="+12.4%" icon={<ShoppingCart className="h-6 w-6 text-blue-600" />} bgColor="bg-blue-50" />
-        <StatCard title="Total Customers" value={stats.totalUsers} growth="+15.3%" icon={<Users className="h-6 w-6 text-purple-600" />} bgColor="bg-purple-50" />
-        <StatCard title="Total Vendors" value={stats.totalSellers} growth="+9.8%" icon={<Store className="h-6 w-6 text-orange-600" />} bgColor="bg-orange-50" />
+        <StatCard
+          title="Total Sales"
+          value={`KSh ${stats.totalSales.toLocaleString()}`}
+          growth="+18.6%"
+          icon={<DollarSign className="h-6 w-6 text-emerald-600" />}
+          bgColor="bg-emerald-50"
+        />
+        <StatCard
+          title="Today's Sales"
+          value={`KSh ${stats.todaySales.toLocaleString()}`}
+          icon={<ShoppingCart className="h-6 w-6 text-blue-600" />}
+          bgColor="bg-blue-50"
+        />
+        <StatCard
+          title="Total Products"
+          value={stats.totalProducts}
+          icon={<Package className="h-6 w-6 text-purple-600" />}
+          bgColor="bg-purple-50"
+        />
+        <StatCard
+          title="Low Stock Items"
+          value={stats.lowStockCount}
+          icon={<AlertTriangle className="h-6 w-6 text-red-600" />}
+          bgColor="bg-red-50"
+        />
+      </div>
+
+      {/* Second row stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <StatCard
+          title="Total Stock Value"
+          value={`KSh ${stats.stockValue.toLocaleString()}`}
+          icon={<Boxes className="h-6 w-6 text-teal-600" />}
+          bgColor="bg-teal-50"
+        />
+        <StatCard
+          title="Total Sales Count"
+          value={stats.totalSalesCount}
+          icon={<TrendingUp className="h-6 w-6 text-indigo-600" />}
+          bgColor="bg-indigo-50"
+        />
+        <StatCard
+          title="Total Customers"
+          value={stats.totalCustomers}
+          icon={<Users className="h-6 w-6 text-orange-600" />}
+          bgColor="bg-orange-50"
+        />
       </div>
 
       {/* Sales Overview Chart */}
@@ -168,66 +209,98 @@ function DashboardOverview() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-5 w-5 text-purple-600" />
-            <h3 className="text-lg font-semibold text-slate-900">Sales Overview</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Sales — Last 7 Days</h3>
           </div>
         </div>
-        <ResponsiveContainer width="100%" height={350}>
+        <ResponsiveContainer width="100%" height={320}>
           <AreaChart data={salesData}>
             <defs>
               <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.3}/>
-                <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
+                <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="month" stroke="#64748b" />
-            <YAxis stroke="#64748b" tickFormatter={(value) => `KSh ${value/1000}K`} />
-            <Tooltip formatter={(value) => [`KSh ${value.toLocaleString()}`, "Sales"]} />
+            <XAxis dataKey="day" stroke="#64748b" />
+            <YAxis stroke="#64748b" tickFormatter={(v) => `KSh ${v / 1000}K`} />
+            <Tooltip formatter={(v) => [`KSh ${v.toLocaleString()}`, "Sales"]} />
             <Area type="monotone" dataKey="sales" stroke="#8b5cf6" fill="url(#salesGradient)" strokeWidth={3} />
           </AreaChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Order Status Pie Chart */}
+      {/* Category Pie + Low Stock / Recent Sales */}
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* Sales by Category */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
             <PieChart className="h-5 w-5 text-purple-600" />
-            <h3 className="text-lg font-semibold text-slate-900">Order Distribution</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Sales by Category</h3>
           </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <RePieChart>
-              <Pie data={orderStatus} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                {orderStatus.map((entry) => (
-                  <Cell key={entry.name} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </RePieChart>
-          </ResponsiveContainer>
+          {categoryData.length === 0 ? (
+            <p className="text-center text-slate-400 py-12">No sales data yet</p>
+          ) : (
+            <ResponsiveContainer width="100%" height={300}>
+              <RePieChart>
+                <Pie data={categoryData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                  {categoryData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(v) => `KSh ${v.toLocaleString()}`} />
+                <Legend />
+              </RePieChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
-        {/* Recent Orders */}
+        {/* Low Stock Alerts */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
-            <ShoppingCart className="h-5 w-5 text-purple-600" />
-            <h3 className="text-lg font-semibold text-slate-900">Recent Orders</h3>
+            <AlertTriangle className="h-5 w-5 text-red-600" />
+            <h3 className="text-lg font-semibold text-slate-900">Low Stock Alerts</h3>
           </div>
           <div className="space-y-3">
-            {recentOrders.slice(0, 5).map((order) => (
-              <div key={order.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
-                <div>
-                  <p className="font-semibold text-slate-900">#{order.id}</p>
-                  <p className="text-xs text-slate-500">{order.customerName || "Customer"}</p>
+            {data.lowStock.length === 0 ? (
+              <p className="text-center text-slate-400 py-8">All products are well stocked ✅</p>
+            ) : (
+              data.lowStock.slice(0, 5).map((p) => (
+                <div key={p.id} className="flex items-center justify-between p-3 bg-red-50 rounded-xl">
+                  <div>
+                    <p className="font-semibold text-slate-900">{p.name}</p>
+                    <p className="text-xs text-slate-500">Reorder level: {p.reorder_level}</p>
+                  </div>
+                  <span className="text-sm font-bold text-red-600">{p.stock} left</span>
                 </div>
-                <p className="font-bold text-purple-600">KSh {order.total?.toLocaleString() || 0}</p>
-                <span className={`text-xs px-2 py-1 rounded-full ${statusColors[order.status?.toLowerCase()] || "bg-gray-100"}`}>
-                  {order.status || "Pending"}
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Sales */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <div className="flex items-center gap-2 mb-4">
+          <ShoppingCart className="h-5 w-5 text-purple-600" />
+          <h3 className="text-lg font-semibold text-slate-900">Recent Sales</h3>
+        </div>
+        <div className="space-y-3">
+          {recentSales.length === 0 ? (
+            <p className="text-center text-slate-400 py-6">No sales recorded yet</p>
+          ) : (
+            recentSales.map((sale) => (
+              <div key={sale.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
+                <div>
+                  <p className="font-semibold text-slate-900">Sale #{sale.id}</p>
+                  <p className="text-xs text-slate-500">{sale.cashier || "Cashier"} • {sale.date || sale.created_at}</p>
+                </div>
+                <p className="font-bold text-purple-600">KSh {sale.total?.toLocaleString() || 0}</p>
+                <span className="text-xs px-2 py-1 rounded-full bg-green-100 text-green-700">
+                  {sale.payment_method || "Cash"}
                 </span>
               </div>
-            ))}
-          </div>
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -236,16 +309,13 @@ function DashboardOverview() {
 
 function StatCard({ title, value, growth, icon, bgColor }) {
   const isPositive = growth?.startsWith("+");
-  
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition">
       <div className="flex items-center justify-between">
-        <div className={`mb-3 inline-flex rounded-2xl ${bgColor} p-3`}>
-          {icon}
-        </div>
+        <div className={`mb-3 inline-flex rounded-2xl ${bgColor} p-3`}>{icon}</div>
         {growth && (
           <div className={`flex items-center gap-1 text-sm font-medium ${isPositive ? "text-green-600" : "text-red-600"}`}>
-            {isPositive ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+            {isPositive ? <ArrowUp className="h-3 w-3" /> : <ArrowUp className="h-3 w-3 rotate-180" />}
             {growth}
           </div>
         )}

@@ -1,30 +1,17 @@
-// src/admin/pages/Categories.jsx
+// src/admin/pages/ManageCategories.jsx
 import { useEffect, useMemo, useState } from "react";
 import {
-  Plus,
-  Pencil,
-  Trash2,
-  Search,
-  X,
-  Eye,
-  EyeOff,
-  Grid2X2,
-  Package,
-  CheckCircle2,
-  AlertCircle,
-  ImagePlus,
-  Save,
-  RefreshCw,
-  ShoppingBag,
+  Plus, Pencil, Trash2, X, Grid2X2, Package, CheckCircle2,
+  AlertCircle, Save, ShoppingBag,
 } from "lucide-react";
+import { categoryApi, productApi } from "../../services/api";
 
-const CATEGORIES_API = "http://localhost:5000/categories";
-const PRODUCTS_API = "http://localhost:5000/products";
+const createSlug = (value) =>
+  value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 export default function Categories() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
-  const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [productFormOpen, setProductFormOpen] = useState(false);
@@ -34,36 +21,22 @@ export default function Categories() {
   const [activeTab, setActiveTab] = useState("categories");
 
   const [categoryFormData, setCategoryFormData] = useState({
-    name: "",
-    slug: "",
-    description: "",
-    image: "",
-    icon: "",
-    status: "active",
-    featured: false,
-    sortOrder: 1,
+    name: "", slug: "", description: "", image: "", icon: "",
+    status: "active", featured: false, sortOrder: 1,
   });
 
   const [productFormData, setProductFormData] = useState({
-    name: "",
-    category: "",
-    subcategory: "",
-    price: "",
-    oldPrice: "",
-    image: "",
-    description: "",
-    stock: 1,
-    status: "active",
+    name: "", category: "", subcategory: "", price: "", oldPrice: "",
+    image: "", description: "", stock: 1, reorder_level: 10, status: "active",
   });
 
   const fetchCategories = async () => {
     try {
       setLoading(true);
-      const res = await fetch(CATEGORIES_API);
-      const data = await res.json();
-      setCategories(data);
-    } catch (error) {
-      console.error("Failed to fetch categories:", error);
+      const res = await categoryApi.getAll();
+      setCategories(res.data);
+    } catch (err) {
+      console.error("Failed to fetch categories:", err);
     } finally {
       setLoading(false);
     }
@@ -71,11 +44,10 @@ export default function Categories() {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch(PRODUCTS_API);
-      const data = await res.json();
-      setProducts(data);
-    } catch (error) {
-      console.error("Failed to fetch products:", error);
+      const res = await productApi.getAll();
+      setProducts(res.data);
+    } catch (err) {
+      console.error("Failed to fetch products:", err);
     }
   };
 
@@ -84,23 +56,10 @@ export default function Categories() {
     fetchProducts();
   }, []);
 
-  const createSlug = (value) =>
-    value
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-
   const resetCategoryForm = () => {
     setCategoryFormData({
-      name: "",
-      slug: "",
-      description: "",
-      image: "",
-      icon: "",
-      status: "active",
-      featured: false,
-      sortOrder: 1,
+      name: "", slug: "", description: "", image: "", icon: "",
+      status: "active", featured: false, sortOrder: 1,
     });
     setEditingCategory(null);
     setCategoryFormOpen(false);
@@ -108,101 +67,75 @@ export default function Categories() {
 
   const resetProductForm = () => {
     setProductFormData({
-      name: "",
-      category: "",
-      subcategory: "",
-      price: "",
-      oldPrice: "",
-      image: "",
-      description: "",
-      stock: 1,
-      status: "active",
+      name: "", category: "", subcategory: "", price: "", oldPrice: "",
+      image: "", description: "", stock: 1, reorder_level: 10, status: "active",
     });
     setEditingProduct(null);
     setProductFormOpen(false);
   };
 
   const handleCategoryNameChange = (value) => {
-    setCategoryFormData({
-      ...categoryFormData,
-      name: value,
-      slug: createSlug(value),
-    });
+    setCategoryFormData({ ...categoryFormData, name: value, slug: createSlug(value) });
   };
 
   const handleCategorySubmit = async (e) => {
     e.preventDefault();
-    const method = editingCategory ? "PATCH" : "POST";
-    const url = editingCategory ? `${CATEGORIES_API}/${editingCategory.id}` : CATEGORIES_API;
-
+    const payload = { ...categoryFormData, sortOrder: Number(categoryFormData.sortOrder) };
     try {
-      await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...categoryFormData,
-          sortOrder: Number(categoryFormData.sortOrder),
-        }),
-      });
+      if (editingCategory) await categoryApi.patch(editingCategory.id, payload);
+      else await categoryApi.create(payload);
       await fetchCategories();
       resetCategoryForm();
-    } catch (error) {
-      console.error("Failed to save category:", error);
+    } catch (err) {
+      console.error("Failed to save category:", err);
+      alert("Error saving category. Check backend.");
     }
   };
 
   const handleProductSubmit = async (e) => {
     e.preventDefault();
-    const method = editingProduct ? "PATCH" : "POST";
-    const url = editingProduct ? `${PRODUCTS_API}/${editingProduct.id}` : PRODUCTS_API;
-
+    const payload = {
+      ...productFormData,
+      price: Number(productFormData.price),
+      oldPrice: productFormData.oldPrice ? Number(productFormData.oldPrice) : null,
+      stock: Number(productFormData.stock),
+      reorder_level: Number(productFormData.reorder_level || 10),
+    };
     try {
-      await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...productFormData,
-          price: Number(productFormData.price),
-          oldPrice: productFormData.oldPrice ? Number(productFormData.oldPrice) : null,
-          stock: Number(productFormData.stock),
-        }),
-      });
+      if (editingProduct) await productApi.patch(editingProduct.id, payload);
+      else await productApi.create(payload);
       await fetchProducts();
       resetProductForm();
-    } catch (error) {
-      console.error("Failed to save product:", error);
+    } catch (err) {
+      console.error("Failed to save product:", err);
+      alert("Error saving product. Check backend.");
     }
   };
 
   const handleDeleteProduct = async (id) => {
     if (!confirm("Delete this product?")) return;
     try {
-      await fetch(`${PRODUCTS_API}/${id}`, { method: "DELETE" });
+      await productApi.delete(id);
       await fetchProducts();
-    } catch (error) {
-      console.error("Failed to delete product:", error);
-    }
+    } catch (err) { console.error(err); }
   };
 
   const handleDeleteCategory = async (id) => {
     if (!confirm("Delete this category?")) return;
     try {
-      await fetch(`${CATEGORIES_API}/${id}`, { method: "DELETE" });
+      await categoryApi.delete(id);
       await fetchCategories();
-    } catch (error) {
-      console.error("Failed to delete category:", error);
-    }
+    } catch (err) { console.error(err); }
   };
 
   const filteredCategories = useMemo(() => {
     return categories
       .filter((category) => {
-        const matchesSearch = category.name?.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesStatus = statusFilter === "all" || category.status === statusFilter;
-        return matchesSearch && matchesStatus;
+        return matchesStatus;
       })
       .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-  }, [categories, searchTerm, statusFilter]);
+  }, [categories, statusFilter]);
 
   const totalCategories = categories.length;
   const activeCategories = categories.filter((c) => c.status === "active").length;
@@ -216,7 +149,7 @@ export default function Categories() {
   };
 
   const openEditProductModal = (product) => {
-    setProductFormData(product);
+    setProductFormData({ reorder_level: 10, ...product });
     setEditingProduct(product);
     setProductFormOpen(true);
   };
@@ -230,10 +163,10 @@ export default function Categories() {
               Admin Dashboard
             </p>
             <h1 className="mt-2 text-4xl font-black text-slate-950">
-              Manage Store
+              Manage Categories & Products
             </h1>
             <p className="mt-2 text-sm text-slate-500">
-              Create and manage categories and products
+              Create and manage product categories and inventory items
             </p>
           </div>
 
@@ -288,7 +221,7 @@ export default function Categories() {
           </button>
         </div>
 
-        {/* Stats Cards */}
+        {/* Stats */}
         {activeTab === "categories" ? (
           <div className="mb-6 grid gap-4 md:grid-cols-3">
             <StatCard label="Total Categories" value={totalCategories} icon={Grid2X2} color="text-purple-600" />
@@ -303,7 +236,6 @@ export default function Categories() {
           </div>
         )}
 
-        {/* Categories List */}
         {activeTab === "categories" && (
           <CategoriesList
             filteredCategories={filteredCategories}
@@ -313,7 +245,6 @@ export default function Categories() {
           />
         )}
 
-        {/* Products List */}
         {activeTab === "products" && (
           <ProductsList
             products={products}
@@ -346,11 +277,9 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Category Name *</label>
                   <input
-                    type="text"
-                    value={categoryFormData.name}
+                    type="text" value={categoryFormData.name}
                     onChange={(e) => handleCategoryNameChange(e.target.value)}
-                    placeholder="e.g., Electronics"
-                    required
+                    placeholder="e.g., Electronics" required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
                 </div>
@@ -358,11 +287,9 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Slug</label>
                   <input
-                    type="text"
-                    value={categoryFormData.slug}
+                    type="text" value={categoryFormData.slug}
                     onChange={(e) => setCategoryFormData({ ...categoryFormData, slug: createSlug(e.target.value) })}
-                    placeholder="electronics"
-                    required
+                    placeholder="electronics" required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
                 </div>
@@ -370,8 +297,7 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Icon Name</label>
                   <input
-                    type="text"
-                    value={categoryFormData.icon}
+                    type="text" value={categoryFormData.icon}
                     onChange={(e) => setCategoryFormData({ ...categoryFormData, icon: e.target.value })}
                     placeholder="Smartphone"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -381,8 +307,7 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Sort Order</label>
                   <input
-                    type="number"
-                    value={categoryFormData.sortOrder}
+                    type="number" value={categoryFormData.sortOrder}
                     onChange={(e) => setCategoryFormData({ ...categoryFormData, sortOrder: e.target.value })}
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
@@ -391,8 +316,7 @@ export default function Categories() {
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Image URL</label>
                   <input
-                    type="url"
-                    value={categoryFormData.image}
+                    type="url" value={categoryFormData.image}
                     onChange={(e) => setCategoryFormData({ ...categoryFormData, image: e.target.value })}
                     placeholder="https://example.com/image.jpg"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -402,8 +326,7 @@ export default function Categories() {
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Description</label>
                   <textarea
-                    rows={3}
-                    value={categoryFormData.description}
+                    rows={3} value={categoryFormData.description}
                     onChange={(e) => setCategoryFormData({ ...categoryFormData, description: e.target.value })}
                     placeholder="Category description..."
                     className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -434,17 +357,10 @@ export default function Categories() {
               </div>
 
               <div className="mt-6 flex justify-end gap-3 border-t border-slate-200 pt-6">
-                <button
-                  type="button"
-                  onClick={() => setCategoryFormOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
+                <button type="button" onClick={() => setCategoryFormOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700"
-                >
+                <button type="submit" className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700">
                   <Save size={16} />
                   {editingCategory ? "Update Category" : "Add Category"}
                 </button>
@@ -475,11 +391,9 @@ export default function Categories() {
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Product Name *</label>
                   <input
-                    type="text"
-                    value={productFormData.name}
+                    type="text" value={productFormData.name}
                     onChange={(e) => setProductFormData({ ...productFormData, name: e.target.value })}
-                    placeholder="Wireless Headphones"
-                    required
+                    placeholder="Wireless Headphones" required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
                 </div>
@@ -493,7 +407,7 @@ export default function Categories() {
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   >
                     <option value="">Select Category</option>
-                    {categories.filter(c => c.status === "active").map((cat) => (
+                    {categories.filter((c) => c.status === "active").map((cat) => (
                       <option key={cat.id} value={cat.name}>{cat.name}</option>
                     ))}
                   </select>
@@ -502,8 +416,7 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Subcategory</label>
                   <input
-                    type="text"
-                    value={productFormData.subcategory}
+                    type="text" value={productFormData.subcategory}
                     onChange={(e) => setProductFormData({ ...productFormData, subcategory: e.target.value })}
                     placeholder="Electronics Accessories"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -513,11 +426,9 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Price (KSh) *</label>
                   <input
-                    type="number"
-                    value={productFormData.price}
+                    type="number" value={productFormData.price}
                     onChange={(e) => setProductFormData({ ...productFormData, price: e.target.value })}
-                    placeholder="4999"
-                    required
+                    placeholder="4999" required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
                 </div>
@@ -525,8 +436,7 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Old Price (Optional)</label>
                   <input
-                    type="number"
-                    value={productFormData.oldPrice}
+                    type="number" value={productFormData.oldPrice}
                     onChange={(e) => setProductFormData({ ...productFormData, oldPrice: e.target.value })}
                     placeholder="6499"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -536,11 +446,19 @@ export default function Categories() {
                 <div>
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Stock Quantity *</label>
                   <input
-                    type="number"
-                    value={productFormData.stock}
+                    type="number" value={productFormData.stock}
                     onChange={(e) => setProductFormData({ ...productFormData, stock: e.target.value })}
-                    placeholder="100"
-                    required
+                    placeholder="100" required
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-semibold text-slate-700">Reorder Level *</label>
+                  <input
+                    type="number" value={productFormData.reorder_level}
+                    onChange={(e) => setProductFormData({ ...productFormData, reorder_level: e.target.value })}
+                    placeholder="10" required
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
                   />
                 </div>
@@ -548,8 +466,7 @@ export default function Categories() {
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Image URL</label>
                   <input
-                    type="url"
-                    value={productFormData.image}
+                    type="url" value={productFormData.image}
                     onChange={(e) => setProductFormData({ ...productFormData, image: e.target.value })}
                     placeholder="https://example.com/product-image.jpg"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -559,8 +476,7 @@ export default function Categories() {
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-sm font-semibold text-slate-700">Description</label>
                   <textarea
-                    rows={3}
-                    value={productFormData.description}
+                    rows={3} value={productFormData.description}
                     onChange={(e) => setProductFormData({ ...productFormData, description: e.target.value })}
                     placeholder="Product description..."
                     className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-purple-400"
@@ -581,17 +497,10 @@ export default function Categories() {
               </div>
 
               <div className="mt-6 flex justify-end gap-3 border-t border-slate-200 pt-6">
-                <button
-                  type="button"
-                  onClick={() => setProductFormOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
+                <button type="button" onClick={() => setProductFormOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700"
-                >
+                <button type="submit" className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700">
                   <Save size={16} />
                   {editingProduct ? "Update Product" : "Add Product"}
                 </button>
@@ -709,8 +618,4 @@ function ProductsList({ products, loading, handleDelete, onEdit, onAdd }) {
       )}
     </section>
   );
-}
-
-function createSlug(value) {
-  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }

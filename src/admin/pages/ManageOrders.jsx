@@ -1,34 +1,11 @@
 // src/admin/pages/ManageOrders.jsx
 import { useState, useEffect, useMemo } from "react";
 import {
-  ShoppingCart,
-  Search,
-  Filter,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Pencil,
-  Trash2,
-  X,
-  RefreshCw,
-  Package,
-  Truck,
-  CheckCircle,
-  Clock,
-  XCircle,
-  User,
-  Calendar,
-  DollarSign,
-  MapPin,
-  Phone,
-  Mail,
-  Download,
-  Printer,
+  ShoppingCart, Search, Filter, ChevronDown, ChevronUp, Eye,
+  X, RefreshCw, Package, Truck, CheckCircle, Clock, XCircle,
+  User, Calendar, DollarSign, Phone, Mail, Download, Printer,
 } from "lucide-react";
-
-const ORDERS_API = "http://localhost:5000/orders";
-const USERS_API = "http://localhost:5000/users";
-const PRODUCTS_API = "http://localhost:5000/products";
+import { orderApi, userApi, productApi } from "../../services/api";
 
 export default function ManageOrders() {
   const [orders, setOrders] = useState([]);
@@ -46,48 +23,42 @@ export default function ManageOrders() {
     try {
       setLoading(true);
       const [ordersRes, usersRes, productsRes] = await Promise.all([
-        fetch(ORDERS_API),
-        fetch(USERS_API),
-        fetch(PRODUCTS_API),
+        orderApi.getAll(),
+        userApi.getAll(),
+        productApi.getAll(),
       ]);
-      setOrders(await ordersRes.json());
-      setUsers(await usersRes.json());
-      setProducts(await productsRes.json());
-    } catch (error) {
-      console.error("Failed to load orders:", error);
+      setOrders(ordersRes.data);
+      setUsers(usersRes.data);
+      setProducts(productsRes.data);
+    } catch (err) {
+      console.error("Failed to load orders:", err);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { fetchData(); }, []);
 
   const updateOrderStatus = async (orderId, newStatus) => {
     try {
       setUpdatingStatus(true);
-      await fetch(`${ORDERS_API}/${orderId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
+      await orderApi.patch(orderId, { status: newStatus });
       await fetchData();
-    } catch (error) {
-      console.error("Failed to update order status:", error);
+    } catch (err) {
+      console.error("Failed to update order status:", err);
     } finally {
       setUpdatingStatus(false);
     }
   };
 
   const getUserName = (userId) => {
-    const user = users.find(u => u.id === userId || u.id?.toString() === userId?.toString());
+    const user = users.find((u) => u.id === userId || u.id?.toString() === userId?.toString());
     if (user) return `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
     return "Guest User";
   };
 
   const getProductName = (productId) => {
-    const product = products.find(p => p.id === productId || p.id?.toString() === productId?.toString());
+    const product = products.find((p) => p.id === productId || p.id?.toString() === productId?.toString());
     return product?.name || "Product";
   };
 
@@ -95,7 +66,7 @@ export default function ManageOrders() {
     let filtered = [...orders];
 
     if (searchTerm) {
-      filtered = filtered.filter(order =>
+      filtered = filtered.filter((order) =>
         order.id?.toString().toLowerCase().includes(searchTerm.toLowerCase()) ||
         order.customerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         order.customerEmail?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -104,16 +75,16 @@ export default function ManageOrders() {
     }
 
     if (statusFilter !== "all") {
-      filtered = filtered.filter(order => order.status?.toLowerCase() === statusFilter.toLowerCase());
+      filtered = filtered.filter((order) => order.status?.toLowerCase() === statusFilter.toLowerCase());
     }
 
     if (dateFilter !== "all") {
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const thisWeek = new Date(now.setDate(now.getDate() - 7));
+      const thisWeek = new Date(new Date().setDate(now.getDate() - 7));
       const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-      filtered = filtered.filter(order => {
+      filtered = filtered.filter((order) => {
         const orderDate = new Date(order.createdAt || order.orderDate);
         if (dateFilter === "today") return orderDate >= today;
         if (dateFilter === "week") return orderDate >= thisWeek;
@@ -122,27 +93,19 @@ export default function ManageOrders() {
       });
     }
 
-    return filtered.sort((a, b) => new Date(b.createdAt || b.orderDate) - new Date(a.createdAt || a.orderDate));
+    return filtered.sort(
+      (a, b) => new Date(b.createdAt || b.orderDate) - new Date(a.createdAt || a.orderDate)
+    );
   }, [orders, searchTerm, statusFilter, dateFilter]);
 
   const stats = {
     total: orders.length,
-    pending: orders.filter(o => o.status?.toLowerCase() === "pending").length,
-    processing: orders.filter(o => o.status?.toLowerCase() === "processing").length,
-    shipped: orders.filter(o => o.status?.toLowerCase() === "shipped").length,
-    delivered: orders.filter(o => o.status?.toLowerCase() === "delivered").length,
-    cancelled: orders.filter(o => o.status?.toLowerCase() === "cancelled").length,
+    pending: orders.filter((o) => o.status?.toLowerCase() === "pending").length,
+    processing: orders.filter((o) => o.status?.toLowerCase() === "processing").length,
+    shipped: orders.filter((o) => o.status?.toLowerCase() === "shipped").length,
+    delivered: orders.filter((o) => o.status?.toLowerCase() === "delivered").length,
+    cancelled: orders.filter((o) => o.status?.toLowerCase() === "cancelled").length,
     totalRevenue: orders.reduce((sum, order) => sum + (order.total || 0), 0),
-  };
-
-  const getStatusIcon = (status) => {
-    switch(status?.toLowerCase()) {
-      case "delivered": return <CheckCircle className="h-4 w-4 text-green-500" />;
-      case "shipped": return <Truck className="h-4 w-4 text-purple-500" />;
-      case "processing": return <Clock className="h-4 w-4 text-blue-500" />;
-      case "cancelled": return <XCircle className="h-4 w-4 text-red-500" />;
-      default: return <Clock className="h-4 w-4 text-yellow-500" />;
-    }
   };
 
   const getStatusBadge = (status) => {
@@ -156,29 +119,18 @@ export default function ManageOrders() {
     return styles[status?.toLowerCase()] || "bg-gray-100 text-gray-700";
   };
 
-  const getStatusOptions = (currentStatus) => {
-    const allStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
-    const currentIndex = allStatuses.indexOf(currentStatus?.toLowerCase());
-    return allStatuses.slice(currentIndex);
-  };
-
   const formatDate = (date) => {
     if (!date) return "N/A";
     return new Date(date).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
     });
   };
 
-  const formatCurrency = (amount) => {
-    return `KSh ${(amount || 0).toLocaleString()}`;
-  };
+  const formatCurrency = (amount) => `KSh ${(amount || 0).toLocaleString()}`;
 
   const handleExport = () => {
-    const csvData = filteredOrders.map(order => ({
+    const csvData = filteredOrders.map((order) => ({
       "Order ID": order.id,
       "Customer": order.customerName || "Guest",
       "Email": order.customerEmail || "N/A",
@@ -186,13 +138,13 @@ export default function ManageOrders() {
       "Status": order.status || "Pending",
       "Date": formatDate(order.createdAt || order.orderDate),
     }));
-    
+
     const headers = Object.keys(csvData[0] || {});
     const csv = [
       headers.join(","),
-      ...csvData.map(row => headers.map(h => JSON.stringify(row[h] || "")).join(","))
+      ...csvData.map((row) => headers.map((h) => JSON.stringify(row[h] || "")).join(",")),
     ].join("\n");
-    
+
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -214,28 +166,22 @@ export default function ManageOrders() {
                 <span className="text-sm font-semibold uppercase tracking-wide">Order Management</span>
               </div>
               <h1 className="text-3xl font-black">Manage Orders</h1>
-              <p className="mt-1 text-purple-100">View, track, and manage all customer orders</p>
+              <p className="mt-1 text-purple-100">View, track, and fulfil customer online orders</p>
             </div>
             <div className="flex gap-3">
-              <button
-                onClick={handleExport}
-                className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2.5 text-sm font-semibold backdrop-blur-sm transition hover:bg-white/30"
-              >
-                <Download size={16} />
-                Export
+              <button onClick={handleExport}
+                className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2.5 text-sm font-semibold backdrop-blur-sm transition hover:bg-white/30">
+                <Download size={16} /> Export
               </button>
-              <button
-                onClick={fetchData}
-                className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2.5 text-sm font-semibold backdrop-blur-sm transition hover:bg-white/30"
-              >
-                <RefreshCw size={16} />
-                Refresh
+              <button onClick={fetchData}
+                className="flex items-center gap-2 rounded-xl bg-white/20 px-4 py-2.5 text-sm font-semibold backdrop-blur-sm transition hover:bg-white/30">
+                <RefreshCw size={16} /> Refresh
               </button>
             </div>
           </div>
         </div>
 
-        {/* Stats Cards */}
+        {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <StatCard label="Total Orders" value={stats.total} icon={ShoppingCart} color="text-purple-600" bg="bg-purple-50" />
           <StatCard label="Pending" value={stats.pending} icon={Clock} color="text-yellow-600" bg="bg-yellow-50" />
@@ -245,36 +191,28 @@ export default function ManageOrders() {
           <StatCard label="Revenue" value={formatCurrency(stats.totalRevenue)} icon={DollarSign} color="text-emerald-600" bg="bg-emerald-50" />
         </div>
 
-        {/* Filters Bar */}
+        {/* Filters */}
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[200px]">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
+              <input type="text"
                 placeholder="Search by order ID, customer name, email, or tracking number..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-purple-400"
-              />
+                className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-purple-400" />
             </div>
 
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-purple-50"
-            >
-              <Filter size={14} />
-              Filters
+            <button onClick={() => setShowFilters(!showFilters)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-purple-50">
+              <Filter size={14} /> Filters
               {showFilters ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
 
             {showFilters && (
               <>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
-                >
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none">
                   <option value="all">All Status</option>
                   <option value="pending">Pending</option>
                   <option value="processing">Processing</option>
@@ -283,11 +221,8 @@ export default function ManageOrders() {
                   <option value="cancelled">Cancelled</option>
                 </select>
 
-                <select
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
-                >
+                <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none">
                   <option value="all">All Time</option>
                   <option value="today">Today</option>
                   <option value="week">This Week</option>
@@ -298,7 +233,7 @@ export default function ManageOrders() {
           </div>
         </div>
 
-        {/* Orders Table */}
+        {/* Table */}
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -314,20 +249,16 @@ export default function ManageOrders() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr>
-                    <td colSpan="6" className="py-20 text-center">
-                      <div className="flex justify-center">
-                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-purple-600 border-t-transparent"></div>
-                      </div>
-                    </td>
-                  </tr>
+                  <tr><td colSpan="6" className="py-20 text-center">
+                    <div className="flex justify-center">
+                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-purple-600 border-t-transparent"></div>
+                    </div>
+                  </td></tr>
                 ) : filteredOrders.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="py-20 text-center">
-                      <ShoppingCart size={48} className="mx-auto text-slate-300" />
-                      <p className="mt-3 text-slate-500">No orders found</p>
-                    </td>
-                  </tr>
+                  <tr><td colSpan="6" className="py-20 text-center">
+                    <ShoppingCart size={48} className="mx-auto text-slate-300" />
+                    <p className="mt-3 text-slate-500">No orders found</p>
+                  </td></tr>
                 ) : (
                   filteredOrders.map((order) => (
                     <tr key={order.id} className="hover:bg-slate-50 transition">
@@ -348,35 +279,29 @@ export default function ManageOrders() {
                         <p className="font-bold text-purple-600">{formatCurrency(order.total)}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="relative group">
-                          <select
-                            value={order.status || "pending"}
-                            onChange={(e) => updateOrderStatus(order.id, e.target.value)}
-                            disabled={updatingStatus}
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold cursor-pointer ${getStatusBadge(order.status)}`}
-                          >
-                            <option value="pending">Pending</option>
-                            <option value="processing">Processing</option>
-                            <option value="shipped">Shipped</option>
-                            <option value="delivered">Delivered</option>
-                            <option value="cancelled">Cancelled</option>
-                          </select>
-                        </div>
+                        <select
+                          value={order.status || "pending"}
+                          onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                          disabled={updatingStatus}
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold cursor-pointer border-0 outline-none ${getStatusBadge(order.status)}`}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="processing">Processing</option>
+                          <option value="shipped">Shipped</option>
+                          <option value="delivered">Delivered</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2">
-                          <button
-                            onClick={() => setSelectedOrder(order)}
+                          <button onClick={() => setSelectedOrder(order)}
                             className="rounded-lg p-1.5 text-slate-500 hover:bg-purple-50 hover:text-purple-600"
-                            title="View Details"
-                          >
+                            title="View Details">
                             <Eye size={16} />
                           </button>
-                          <button
-                            onClick={() => window.print()}
+                          <button onClick={() => window.print()}
                             className="rounded-lg p-1.5 text-slate-500 hover:bg-purple-50 hover:text-purple-600"
-                            title="Print Invoice"
-                          >
+                            title="Print Invoice">
                             <Printer size={16} />
                           </button>
                         </div>
@@ -387,14 +312,12 @@ export default function ManageOrders() {
               </tbody>
             </table>
           </div>
-
           <div className="border-t border-slate-200 px-4 py-3 text-sm text-slate-500">
             Showing {filteredOrders.length} of {orders.length} orders
           </div>
         </div>
       </div>
 
-      {/* Order Details Modal */}
       {selectedOrder && (
         <OrderDetailsModal
           order={selectedOrder}
@@ -418,7 +341,7 @@ function StatCard({ label, value, icon: Icon, color, bg }) {
         <div className={`rounded-lg ${bg} p-2`}>
           <Icon size={18} className={color} />
         </div>
-        <span className="text-xl font-black text-slate-900">{typeof value === 'number' ? value : value}</span>
+        <span className="text-xl font-black text-slate-900">{value}</span>
       </div>
       <p className="mt-2 text-xs font-medium text-slate-500">{label}</p>
     </div>
@@ -461,7 +384,6 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Order Info */}
             <div className="p-4 bg-slate-50 rounded-xl">
               <h3 className="text-sm font-semibold text-purple-600 mb-3">Order Information</h3>
               <div className="space-y-2">
@@ -485,7 +407,6 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
               </div>
             </div>
 
-            {/* Customer Info */}
             <div className="p-4 bg-slate-50 rounded-xl">
               <h3 className="text-sm font-semibold text-purple-600 mb-3">Customer Information</h3>
               <div className="space-y-2">
@@ -510,7 +431,6 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
             </div>
           </div>
 
-          {/* Order Items */}
           {order.items && order.items.length > 0 && (
             <div className="mt-6">
               <h3 className="text-lg font-semibold text-slate-900 mb-3">Order Items</h3>
@@ -533,7 +453,6 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
             </div>
           )}
 
-          {/* Order Summary */}
           <div className="mt-6 border-t border-slate-200 pt-4">
             <div className="flex justify-between text-sm mb-2">
               <span className="text-slate-600">Subtotal</span>
@@ -541,7 +460,7 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
             </div>
             <div className="flex justify-between text-sm mb-2">
               <span className="text-slate-600">Delivery Fee</span>
-              <span className="text-slate-900">{formatCurrency(order.deliveryFee || 250)}</span>
+              <span className="text-slate-900">{formatCurrency(order.deliveryFee || 150)}</span>
             </div>
             {order.discount > 0 && (
               <div className="flex justify-between text-sm mb-2 text-green-600">
@@ -555,7 +474,6 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
             </div>
           </div>
 
-          {/* Shipping Address */}
           {order.shippingAddress && (
             <div className="mt-4 p-4 bg-purple-50 rounded-xl">
               <h4 className="text-sm font-semibold text-purple-700 mb-2">Shipping Address</h4>
@@ -565,21 +483,16 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
             </div>
           )}
 
-          {/* Update Status */}
           <div className="mt-6">
             <h4 className="text-sm font-semibold text-slate-900 mb-2">Update Order Status</h4>
             <div className="flex gap-2 flex-wrap">
               {["pending", "processing", "shipped", "delivered", "cancelled"].map((status) => (
-                <button
-                  key={status}
-                  onClick={() => handleStatusChange(status)}
-                  disabled={updating}
+                <button key={status} onClick={() => handleStatusChange(status)} disabled={updating}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                     order.status?.toLowerCase() === status
                       ? getStatusBadge(status)
                       : "bg-slate-100 text-slate-600 hover:bg-purple-100 hover:text-purple-600"
-                  }`}
-                >
+                  }`}>
                   {status.charAt(0).toUpperCase() + status.slice(1)}
                 </button>
               ))}
@@ -587,10 +500,8 @@ function OrderDetailsModal({ order, onClose, onUpdateStatus, getUserName, getPro
           </div>
 
           <div className="flex gap-3 mt-6 pt-4 border-t border-slate-200">
-            <button
-              onClick={onClose}
-              className="flex-1 rounded-xl bg-purple-600 py-2.5 font-semibold text-white hover:bg-purple-700 transition"
-            >
+            <button onClick={onClose}
+              className="flex-1 rounded-xl bg-purple-600 py-2.5 font-semibold text-white hover:bg-purple-700 transition">
               Close
             </button>
           </div>
